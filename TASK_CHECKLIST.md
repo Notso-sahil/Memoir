@@ -48,7 +48,7 @@
   * **Verification Gate:** Install dependencies into `backend/.venv` and verify `python -c "import fastapi, uvicorn, aiofiles, PIL, pillow_heif, zeroconf, argon2; print('DEPS OK')"`.
   * **Git Checkpoint:** `git commit -m "feat(step-2.1): scaffold backend and config loader"` + `git tag step-2.1`
 
-- [ ] **Step 2.2: SQLite WAL Database Engine & Auto-Migration Runner (`backend/app/database.py`)**
+- [x] **Step 2.2: SQLite WAL Database Engine & Auto-Migration Runner (`backend/app/database.py`)**
   * **Action:** Implement SQLite connection manager enforcing `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;`, automatic `PRAGMA user_version` schema migrations, and all server tables (`users`, `devices`, `trusted_networks`, `media_assets`, `upload_sessions`).
   * **Verification Gate:** Run automated test that initializes `memoir.db` in test SSD path, verifies `PRAGMA journal_mode` == `wal`, and confirms all tables and indexes exist.
   * **Git Checkpoint:** `git commit -m "feat(step-2.2): implement sqlite wal engine and migrations"` + `git tag step-2.2`

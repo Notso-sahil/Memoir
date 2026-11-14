@@ -1,0 +1,177 @@
+"""Memoir SQLite WAL Database Engine & Schema Migrations."""
+
+import logging
+import sqlite3
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
+
+from app.config import get_settings
+
+logger = logging.getLogger("memoir.database")
+
+TARGET_SCHEMA_VERSION = 1
+
+MIGRATION_V1_SQL = """
+-- Memoir Server Schema Version 1
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL,
+    display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    storage_quota_bytes INTEGER DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS devices (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device_name TEXT NOT NULL,
+    os_type TEXT NOT NULL CHECK(os_type IN ('IOS', 'ANDROID')),
+    app_version TEXT NOT NULL,
+    last_sync_at TEXT,
+    ledger_backup_updated_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS trusted_networks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network_ssid TEXT NOT NULL,
+    subnet_cidr TEXT NOT NULL,
+    last_known_server_ip TEXT NOT NULL,
+    auto_sync_enabled INTEGER DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS media_assets (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    uploaded_by_device_id TEXT REFERENCES devices(id),
+    sha256_hash TEXT NOT NULL,
+    device_asset_id TEXT NOT NULL,
+    live_photo_group_id TEXT,
+    media_type TEXT NOT NULL CHECK(media_type IN ('PHOTO', 'VIDEO')),
+    original_filename TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    file_size_bytes INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    duration_seconds REAL DEFAULT 0,
+    disk_rel_path TEXT NOT NULL,
+    thumb_rel_path TEXT NOT NULL,
+    thumbhash TEXT NOT NULL,
+    captured_at TEXT NOT NULL,
+    location_city TEXT,
+    latitude REAL,
+    longitude REAL,
+    exif_json TEXT,
+    is_deleted_on_device INTEGER DEFAULT 0,
+    server_protection_lock INTEGER DEFAULT 1,
+    is_trashed INTEGER DEFAULT 0,
+    trashed_at TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(user_id, sha256_hash)
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_user_sha256 ON media_assets(user_id, sha256_hash);
+CREATE INDEX IF NOT EXISTS idx_media_user_captured ON media_assets(user_id, captured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_media_user_trashed ON media_assets(user_id, is_trashed);
+
+CREATE TABLE IF NOT EXISTS upload_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    device_asset_id TEXT NOT NULL,
+    sha256_hash TEXT NOT NULL,
+    original_filename TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    media_type TEXT NOT NULL CHECK(media_type IN ('PHOTO', 'VIDEO')),
+    file_size_bytes INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    duration_seconds REAL DEFAULT 0,
+    captured_at TEXT NOT NULL,
+    latitude REAL,
+    longitude REAL,
+    live_photo_group_id TEXT,
+    exif_json TEXT,
+    chunk_size_bytes INTEGER NOT NULL DEFAULT 8388608,
+    total_chunks INTEGER NOT NULL,
+    completed_chunks_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'IN_PROGRESS' CHECK(status IN ('IN_PROGRESS', 'COMPLETED', 'ABORTED')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_upload_sessions_user_status ON upload_sessions(user_id, status);
+"""
+
+
+def _configure_connection(conn: sqlite3.Connection) -> None:
+    """Enforces Memoir WAL high-concurrency connection pragmas."""
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("PRAGMA journal_mode = WAL;")
+    cursor.execute("PRAGMA synchronous = NORMAL;")
+    cursor.execute("PRAGMA mmap_size = 268435456;")  # 256 MB memory-mapped I/O
+    cursor.execute("PRAGMA cache_size = -64000;")    # 64 MB page cache
+    cursor.execute("PRAGMA busy_timeout = 5000;")    # 5s lock wait tolerance
+    cursor.execute("PRAGMA foreign_keys = ON;")
+    cursor.close()
+
+
+@contextmanager
+def get_db_connection(db_path: Path | None = None) -> Generator[sqlite3.Connection, None, None]:
+    """Yields a configured SQLite connection with WAL pragmas applied."""
+    if db_path is None:
+        db_path = get_settings().DATABASE_PATH
+
+    # Ensure parent directory exists
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    conn = sqlite3.connect(str(db_path), timeout=10.0)
+    try:
+        _configure_connection(conn)
+        yield conn
+    finally:
+        conn.close()
+
+
+def run_migrations(db_path: Path | None = None) -> int:
+    """Runs stepwise schema migrations and returns the active schema version."""
+    if db_path is None:
+        db_path = get_settings().DATABASE_PATH
+
+    with get_db_connection(db_path) as conn:
+        cursor = conn.cursor()
+        cursor.execute("PRAGMA user_version;")
+        current_version = cursor.fetchone()[0]
+
+        if current_version < 1:
+            logger.info("Migrating Memoir database from version %d to 1...", current_version)
+            cursor.executescript(MIGRATION_V1_SQL)
+            cursor.execute("PRAGMA user_version = 1;")
+            conn.commit()
+            current_version = 1
+            logger.info("Database successfully migrated to version 1.")
+        else:
+            logger.debug("Database schema version is up to date (%d).", current_version)
+
+        return current_version
+
+
+def checkpoint_wal(db_path: Path | None = None) -> str:
+    """Performs PRAGMA wal_checkpoint(TRUNCATE) to flush WAL to main database file."""
+    if db_path is None:
+        db_path = get_settings().DATABASE_PATH
+
+    if not db_path.exists():
+        return "DATABASE_NOT_FOUND"
+
+    with get_db_connection(db_path) as conn:
+        cursor = conn.cursor()
+        cursor.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        result = cursor.fetchone()
+        status = f"CHECKPOINT_OK (busy={result[0]}, log={result[1]}, checkpointed={result[2]})"
+        logger.info(status)
+        return status
