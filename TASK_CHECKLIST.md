@@ -15,7 +15,7 @@
   * **Verification Gate:** `git status` shows clean tracking rules; environment audit script outputs versions cleanly.
   * **Git Checkpoint:** `git commit -m "chore(step-0.1): initialize repository and gitignore"` + `git tag step-0.1`
 
-- [ ] **Step 0.2: Create `scripts/git-checkpoint.ps1` Recovery Utility**
+- [x] **Step 0.2: Create `scripts/git-checkpoint.ps1` Recovery Utility**
   * **Action:** Create a helper PowerShell script that allows 1-command snapshotting (`.\scripts\git-checkpoint.ps1 -Action save -Label "..."`), listing checkpoints (`-Action list`), and safe file/version rollback (`-Action restore -Tag "step-X.Y"`).
   * **Verification Gate:** Parse AST of `scripts/git-checkpoint.ps1` and test `-Action list`.
   * **Git Checkpoint:** `git commit -m "feat(step-0.2): add git-checkpoint recovery utility"` + `git tag step-0.2`
