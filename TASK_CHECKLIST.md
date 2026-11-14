@@ -29,7 +29,7 @@
   * **Verification Gate:** Run `init-ssd.ps1` against a local test directory (`.\.test_ssd\Memoir_SSD`) and verify all directories, `.memoir_mounted.lock`, and `server_identity.json` exist.
   * **Git Checkpoint:** `git commit -m "feat(step-1.1): add init-ssd provisioning script"` + `git tag step-1.1`
 
-- [ ] **Step 1.2: Create `scripts/start-vault.ps1` (Dynamic Mount-Guard + Firewall Lock + Launcher)**
+- [x] **Step 1.2: Create `scripts/start-vault.ps1` (Dynamic Mount-Guard + Firewall Lock + Launcher)**
   * **Action:** Scans Windows filesystem drives (`Get-PSDrive -PSProvider FileSystem`) for `:\Memoir_SSD\.memoir_mounted.lock`, aborts safely if unplugged, sets `$env:MEMOIR_SSD_ROOT`, configures the Windows Defender Firewall outbound WAN block rule for `python.exe` (allowing RFC 1918 LAN + mDNS `224.0.0.251`), starts FastAPI (`uvicorn`), starts Expo (`--lan --offline`), and renders a terminal QR code with all active LAN IPs.
   * **Verification Gate:** AST parse check + dry-run test verifying `.memoir_mounted.lock` detection and clear error message when drive is absent.
   * **Git Checkpoint:** `git commit -m "feat(step-1.2): add start-vault mount-guard and firewall script"` + `git tag step-1.2`
