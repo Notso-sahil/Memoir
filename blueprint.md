@@ -41,7 +41,7 @@ To guarantee that zero bytes of metadata, analytics, or media ever leave your lo
 |  +-------------------------------------------------------------------+  |
 |  | Windows Defender Firewall Rule: Blocks Outbound WAN for Python    |  |
 |  | FastAPI Server (:8443) + ProcessPool Worker (pillow-heif/FFmpeg)  |  |
-|  | Expo Local Metro Server (:8081 --lan --offline for iOS Expo Go)   |  |
+|  | Expo Local Metro Server (:8082 --lan --offline for iOS Expo Go)   |  |
 |  +---------------------------------+---------------------------------+  |
 +------------------------------------|------------------------------------+
                                      | Native Win32 USB 3.1/3.2 (500 MB/s)
@@ -154,7 +154,7 @@ Because the Windows 11 laptop's IP address changes depending on which Wi-Fi rout
    * The mobile app stores multiple authorized network profiles (e.g., `Home_5GHz`, `Home_2.4GHz`, `Upstairs_Mesh`, `Laptop_Direct_Hotspot`).
 2. **mDNS / Zeroconf Broadcast (Primary Discovery):**
    * When the SSD is plugged in and `start-vault.ps1` runs, the Python server uses `zeroconf` to broadcast `_memoir._tcp.local.` on UDP port `5353` across all active private network adapters.
-   * The TXT record advertises `server_uuid`, `api_port=8443`, `expo_port=8081`, and `app_version`. Any family phone on the same LAN resolves the laptop's current IP automatically in $< 1\text{ second}$.
+   * The TXT record advertises `server_uuid`, `api_port=8443`, `expo_port=8082`, and `app_version`. Any family phone on the same LAN resolves the laptop's current IP automatically in $< 1\text{ second}$.
 3. **Subnet Sweep + QR Code Pairing (Fallback for Router Client Isolation):**
    * Some mesh extenders drop multicast packets. The startup script renders a **Terminal QR Code** encoding all active LAN IPv4 addresses, ports, and the server's public TLS fingerprint.
    * If mDNS times out ($> 2\text{ seconds}$), the app performs a parallel TCP probe across the phone's current `/24` subnet on port `8443`.
@@ -454,7 +454,7 @@ Because Memoir operates $100\%$ offline from external cloud services, app update
 1. iOS UPDATE PIPELINE (EXPO GO OVER LOCAL LAN)
 ================================================================================
 • Developer saves code changes in `/mobile` on the Windows 11 laptop.
-• `start-vault.ps1` launches `npx expo start --lan --offline --port 8081`.
+• `start-vault.ps1` launches `npx expo start --lan --offline --port 8082`.
 • When iOS family members open Expo Go on Backup Day, the iPhone automatically
   fetches the updated JS/UI bundle over local Wi-Fi in < 2 seconds.
 

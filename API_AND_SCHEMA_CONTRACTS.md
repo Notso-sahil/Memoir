@@ -60,7 +60,7 @@ Every request from the mobile app to the FastAPI server (`https://<lan_ip>:8443/
   "ssd_free_bytes": 845120495616,
   "ssd_total_bytes": 1000204886016,
   "api_port": 8443,
-  "expo_lan_url": "exp://192.168.1.50:8081"
+  "expo_lan_url": "exp://192.168.1.50:8082"
 }
 ```
 

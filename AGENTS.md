@@ -11,7 +11,7 @@ You are strictly forbidden from guessing, hallucinating, or silently assuming mi
 ### When You MUST Pause and Ask the User:
 1. **Environment & Tooling Ambiguities:** If Python $3.12+$, Node.js, `ffmpeg.exe`, Android SDK / `keytool`, or Git is missing or not on the Windows `PATH`, stop immediately, report the exact missing binary, and ask the user how they want to install or locate it.
 2. **Git Remote & Credentials:** During Phase 0, if no remote Git repository URL (`origin`) is configured, ask the user whether they want to push to a private GitHub/GitLab URL, a local bare repository on the SSD, or both.
-3. **Hardware & Network Specifics:** Before hardcoding any default administrator username, initial password, or custom port (if port `8443` or `8081` is occupied on Windows 11), ask the user for confirmation.
+3. **Hardware & Network Specifics:** Before hardcoding any default administrator username, initial password, or custom port (if port `8443` or `8082` is occupied on Windows 11), ask the user for confirmation.
 4. **Architectural Edge Cases:** If any requirement between `blueprint.md` and `API_AND_SCHEMA_CONTRACTS.md` appears to conflict or needs a UX preference choice, stop and present a numbered list of options with pros and cons.
 
 ---
