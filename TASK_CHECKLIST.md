@@ -63,7 +63,7 @@
   * **Verification Gate:** Test `/ping` and `/version` responses against `API_AND_SCHEMA_CONTRACTS.md` Sections 3.1 & 3.2.
   * **Git Checkpoint:** `git commit -m "feat(step-2.4): add mdns broadcaster and system update endpoints"` + `git tag step-2.4`
 
-- [ ] **Step 2.5: Offline GeoNames Resolver & ProcessPool Media/Video Workers (`backend/app/workers/`)**
+- [x] **Step 2.5: Offline GeoNames Resolver & ProcessPool Media/Video Workers (`backend/app/workers/`)**
   * **Action:** Implement `media_processor.py` (decodes JPEG/PNG/HEIC via `pillow-heif`, extracts EXIF `DateTimeOriginal` and GPS, generates $400\text{px}$ `.webp` thumbnail and $28$-byte Base64 `thumbhash`), `video_processor.py` (extracts video duration and poster frame via `ffmpeg`), and `geo_resolver.py` (offline GPS $\rightarrow$ City lookup).
   * **Verification Gate:** Run worker test on sample image to verify `.webp` creation, non-empty `thumbhash`, and EXIF extraction.
   * **Git Checkpoint:** `git commit -m "feat(step-2.5): implement heic/video thumbnail workers and offline geocoder"` + `git tag step-2.5`
