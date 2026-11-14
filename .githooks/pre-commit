@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -e
+
+echo "🔒 [Memoir Pre-Commit Gate] Auditing staged files..."
+
+# 1. Block commits of secrets, databases, keystores, or large media binaries
+FORBIDDEN_EXTS='(\.keystore|\.jks|\.db|\.db-wal|\.db-shm|\.apk|\.mp4|\.mov|\.heic|\.env)$'
+STAGED_FORBIDDEN=$(git diff --cached --name-only | grep -E -i "$FORBIDDEN_EXTS" || true)
+if [ -n "$STAGED_FORBIDDEN" ]; then
+    echo "❌ ERROR: Attempted to commit a forbidden binary/secret/database file:"
+    echo "$STAGED_FORBIDDEN"
+    exit 1
+fi
+
+# 2. Python syntax check on staged .py files
+STAGED_PY=$(git diff --cached --name-only --diff-filter=ACM | grep '\.py$' || true)
+if [ -n "$STAGED_PY" ]; then
+    echo "🐍 Verifying Python syntax on staged files..."
+    python -m py_compile $STAGED_PY
+    echo "   Python AST: OK"
+fi
+
+# 3. TypeScript compilation if any mobile .ts/.tsx files are staged
+STAGED_TS=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx)$' || true)
+if [ -n "$STAGED_TS" ] && [ -f "mobile/tsconfig.json" ]; then
+    echo "📱 Verifying TypeScript compilation..."
+    (cd mobile && npx tsc --noEmit)
+    echo "   TypeScript: OK"
+fi
+
+echo "✅ [Memoir Pre-Commit Gate] All checks passed!"

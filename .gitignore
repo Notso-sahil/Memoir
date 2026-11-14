@@ -1,0 +1,39 @@
+# Python virtual environment & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / React Native / Expo caches
+node_modules/
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+*.tsbuildinfo
+
+# Android local build intermediates (Source code & gradle configs ARE tracked)
+mobile/android/.gradle/
+mobile/android/app/build/
+mobile/android/build/
+mobile/android/local.properties
+
+# Local test SSD sandbox & runtime secrets
+.test_ssd/
+*.db
+*.db-wal
+*.db-shm
+*.keystore
+*.jks
+*.pem
+*.key
+.env
+.env.local
+
+# OS temporary files
+.DS_Store
+Thumbs.db

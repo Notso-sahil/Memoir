@@ -1,0 +1,51 @@
+{
+  "mcpServers": {
+    "sqlite-memoir": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "E:/Memoir_SSD/database/memoir.db"
+      ],
+      "enabledTools": [
+        "read_query",
+        "list_tables",
+        "describe_table"
+      ],
+      "timeoutSeconds": 30
+    },
+    "git-guardian": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-git",
+        "--repository",
+        "."
+      ],
+      "enabledTools": [
+        "git_status",
+        "git_diff_unstaged",
+        "git_diff_staged",
+        "git_log",
+        "git_show"
+      ],
+      "timeoutSeconds": 30
+    },
+    "context7-docs": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp@latest"
+      ],
+      "enabledTools": [
+        "resolve-library-id",
+        "get-library-docs"
+      ],
+      "timeoutSeconds": 60
+    },
+    "expo-mcp": {
+      "serverUrl": "https://mcp.expo.dev/mcp",
+      "disabled": false,
+      "timeoutSeconds": 60
+    }
+  }
+}
