@@ -68,7 +68,7 @@
   * **Verification Gate:** Run worker test on sample image to verify `.webp` creation, non-empty `thumbhash`, and EXIF extraction.
   * **Git Checkpoint:** `git commit -m "feat(step-2.5): implement heic/video thumbnail workers and offline geocoder"` + `git tag step-2.5`
 
-- [ ] **Step 2.6: Delta Handshake & Ledger Backup Router (`backend/app/routers/sync.py`)**
+- [x] **Step 2.6: Delta Handshake & Ledger Backup Router (`backend/app/routers/sync.py`)**
   * **Action:** Implement `POST /api/v1/sync/delta-check` (fast indexed lookup of `sha256_hash` in `memoir.db`) and `GET`/`PUT /api/v1/sync/ledger-backup` (stores/restores phone inclusion/exclusion ledger JSON on SSD).
   * **Verification Gate:** Run `pytest` verifying millisecond classification of `already_on_ssd` vs `need_upload` and round-trip ledger backup/restore.
   * **Git Checkpoint:** `git commit -m "feat(step-2.6): implement delta-check and ssd ledger backup endpoints"` + `git tag step-2.6`
