@@ -78,7 +78,7 @@
   * **Verification Gate:** Run multi-chunk upload integration test (including simulated interrupted upload resumption) and verify file integrity on disk.
   * **Git Checkpoint:** `git commit -m "feat(step-2.7): implement resumable 8mb chunked upload engine"` + `git tag step-2.7`
 
-- [ ] **Step 2.8: Unified Timeline, Byte-Range Streaming & One-Way Archive Lock (`backend/app/routers/media.py` & `main.py`)**
+- [x] **Step 2.8: Unified Timeline, Byte-Range Streaming & One-Way Archive Lock (`backend/app/routers/media.py` & `main.py`)**
   * **Action:** Implement `/api/v1/media/timeline`, `/api/v1/media/thumb/{id}`, `/api/v1/media/original/{id}` (with HTTP `206 Partial Content` byte-range streaming for $4\text{K}$ video scrubbing), `PATCH /api/v1/media/device-status` (marks `is_deleted_on_device = 1` while keeping SSD file locked), and `POST /api/v1/media/{id}/trash` (moves to `\.trash\` only when `confirm_permanent_intent == True`). Wire all routers into `main.py`.
   * **Verification Gate:** Run full backend test suite verifying that `PATCH /api/v1/media/device-status` never deletes or alters the SSD file.
   * **Git Checkpoint:** `git commit -m "feat(step-2.8): complete media streaming and one-way archive protection"` + `git tag step-2.8`
