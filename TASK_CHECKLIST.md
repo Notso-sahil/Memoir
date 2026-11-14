@@ -73,7 +73,7 @@
   * **Verification Gate:** Run `pytest` verifying millisecond classification of `already_on_ssd` vs `need_upload` and round-trip ledger backup/restore.
   * **Git Checkpoint:** `git commit -m "feat(step-2.6): implement delta-check and ssd ledger backup endpoints"` + `git tag step-2.6`
 
-- [ ] **Step 2.7: Resumable $8\text{ MB}$ Chunked Upload Engine (`backend/app/routers/upload.py`)**
+- [x] **Step 2.7: Resumable $8\text{ MB}$ Chunked Upload Engine (`backend/app/routers/upload.py`)**
   * **Action:** Implement `/api/v1/upload/init`, `PUT /api/v1/upload/chunk/{session_id}` (verifies `X-Chunk-SHA256`, writes via `aiofiles` to `\staging\chunks\`), and `POST /api/v1/upload/complete/{session_id}` (assembles chunks, verifies full file SHA-256, moves atomically to `\storage\user_<id>\YYYY\MM\`, invokes thumbnail worker, and inserts into `media_assets` with `server_protection_lock = 1`).
   * **Verification Gate:** Run multi-chunk upload integration test (including simulated interrupted upload resumption) and verify file integrity on disk.
   * **Git Checkpoint:** `git commit -m "feat(step-2.7): implement resumable 8mb chunked upload engine"` + `git tag step-2.7`
