@@ -1,4 +1,4 @@
-﻿# AGENTS.md — Master Execution, Verification & Git Safety Rules for Antigravity
+# AGENTS.md — Master Execution, Verification & Git Safety Rules for Antigravity
 
 > **CRITICAL DIRECTIVE FOR ANTIGRAVITY:** You must read and obey every rule in this file, `blueprint.md`, `API_AND_SCHEMA_CONTRACTS.md`, and `TASK_CHECKLIST.md` before executing any terminal command or generating any file.
 

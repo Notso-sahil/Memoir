@@ -24,7 +24,7 @@
 
 ## PHASE 1: Windows 11 PowerShell SSD Lifecycle & Mount-Guard Scripts
 
-- [ ] **Step 1.1: Create `scripts/init-ssd.ps1` (One-Time SSD Vault Provisioner)**
+- [x] **Step 1.1: Create `scripts/init-ssd.ps1` (One-Time SSD Vault Provisioner)**
   * **Action:** Prompts user for target SSD drive letter (or test path), creates `\Memoir_SSD\` hierarchy (`config\certs`, `config\keystore`, `config\git_backup`, `database\ledger_backups`, `releases`, `cache\thumbs_webp`, `cache\preview_720p`, `staging\chunks`, `.trash`, `storage`), writes `.memoir_mounted.lock`, generates `server_identity.json` (UUIDv4 + JWT secret), initializes the bare Git mirror on the SSD (`\config\git_backup\memoir.git`), and generates `memoir-release.keystore` if `keytool` is available.
   * **Verification Gate:** Run `init-ssd.ps1` against a local test directory (`.\.test_ssd\Memoir_SSD`) and verify all directories, `.memoir_mounted.lock`, and `server_identity.json` exist.
   * **Git Checkpoint:** `git commit -m "feat(step-1.1): add init-ssd provisioning script"` + `git tag step-1.1`

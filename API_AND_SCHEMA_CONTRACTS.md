@@ -1,4 +1,4 @@
-﻿# API_AND_SCHEMA_CONTRACTS.md — Locked Data Contracts (Backend <-> Mobile)
+# API_AND_SCHEMA_CONTRACTS.md — Locked Data Contracts (Backend <-> Mobile)
 
 > **PURPOSE:** This file eliminates integration bugs between the Python FastAPI backend (`/backend`) and the React Native TypeScript app (`/mobile`). Every endpoint path, HTTP header, JSON property name, and SQLite column name must match this specification character-for-character.
 

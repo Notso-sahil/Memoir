@@ -1,4 +1,4 @@
-﻿# Memoir: Air-Gapped Multi-Network Family Photo & Video Backup Blueprint
+# Memoir: Air-Gapped Multi-Network Family Photo & Video Backup Blueprint
 
 **Memoir** is a local-only, multi-network family photo and video backup system with a Google Photos-style mobile UI. It is engineered around five locked-in architectural specifications:
 
