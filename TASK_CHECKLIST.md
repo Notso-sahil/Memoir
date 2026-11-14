@@ -58,7 +58,7 @@
   * **Verification Gate:** Run `pytest` unit test verifying user creation, login response matching `API_AND_SCHEMA_CONTRACTS.md` Section 3.3, and invalid token rejection.
   * **Git Checkpoint:** `git commit -m "feat(step-2.3): implement argon2id auth and login router"` + `git tag step-2.3`
 
-- [ ] **Step 2.4: Multi-LAN mDNS Broadcaster & System/APK Update Router (`mdns_service.py` & `routers/system.py`)**
+- [x] **Step 2.4: Multi-LAN mDNS Broadcaster & System/APK Update Router (`mdns_service.py` & `routers/system.py`)**
   * **Action:** Implement `_memoir._tcp.local.` Zeroconf broadcaster across active LAN interfaces, plus `/api/v1/system/ping`, `/api/v1/system/version`, `/api/v1/system/apk/download`, and `/api/v1/system/shutdown`.
   * **Verification Gate:** Test `/ping` and `/version` responses against `API_AND_SCHEMA_CONTRACTS.md` Sections 3.1 & 3.2.
   * **Git Checkpoint:** `git commit -m "feat(step-2.4): add mdns broadcaster and system update endpoints"` + `git tag step-2.4`
