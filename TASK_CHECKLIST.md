@@ -53,7 +53,7 @@
   * **Verification Gate:** Run automated test that initializes `memoir.db` in test SSD path, verifies `PRAGMA journal_mode` == `wal`, and confirms all tables and indexes exist.
   * **Git Checkpoint:** `git commit -m "feat(step-2.2): implement sqlite wal engine and migrations"` + `git tag step-2.2`
 
-- [ ] **Step 2.3: Argon2id Authentication & JWT Middleware (`backend/app/auth.py` & `routers/auth_routes.py`)**
+- [x] **Step 2.3: Argon2id Authentication & JWT Middleware (`backend/app/auth.py` & `routers/auth_routes.py`)**
   * **Action:** Implement Argon2id password hashing, JWT token creation/verification, initial admin/family user seeding CLI, and `POST /api/v1/auth/login`.
   * **Verification Gate:** Run `pytest` unit test verifying user creation, login response matching `API_AND_SCHEMA_CONTRACTS.md` Section 3.3, and invalid token rejection.
   * **Git Checkpoint:** `git commit -m "feat(step-2.3): implement argon2id auth and login router"` + `git tag step-2.3`
