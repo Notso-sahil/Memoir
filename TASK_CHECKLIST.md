@@ -43,7 +43,7 @@
 
 ## PHASE 2: Windows 11 Native Python FastAPI + SQLite WAL Backend
 
-- [ ] **Step 2.1: Backend Project Scaffold & `pyproject.toml` / Virtual Environment**
+- [x] **Step 2.1: Backend Project Scaffold & `pyproject.toml` / Virtual Environment**
   * **Action:** Create `backend/pyproject.toml`, `backend/requirements.txt`, and `backend/app/config.py` (which resolves `MEMOIR_SSD_ROOT` and validates `.memoir_mounted.lock`).
   * **Verification Gate:** Install dependencies into `backend/.venv` and verify `python -c "import fastapi, uvicorn, aiofiles, PIL, pillow_heif, zeroconf, argon2; print('DEPS OK')"`.
   * **Git Checkpoint:** `git commit -m "feat(step-2.1): scaffold backend and config loader"` + `git tag step-2.1`
