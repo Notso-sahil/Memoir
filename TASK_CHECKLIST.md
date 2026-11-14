@@ -34,7 +34,7 @@
   * **Verification Gate:** AST parse check + dry-run test verifying `.memoir_mounted.lock` detection and clear error message when drive is absent.
   * **Git Checkpoint:** `git commit -m "feat(step-1.2): add start-vault mount-guard and firewall script"` + `git tag step-1.2`
 
-- [ ] **Step 1.3: Create `scripts/stop-vault.ps1` (Graceful WAL Checkpoint & NTFS Buffer Flush)**
+- [x] **Step 1.3: Create `scripts/stop-vault.ps1` (Graceful WAL Checkpoint & NTFS Buffer Flush)**
   * **Action:** Calls `POST /api/v1/system/shutdown` to run `PRAGMA wal_checkpoint(TRUNCATE);`, stops the FastAPI and Expo processes, removes the temporary firewall rule, runs `Write-VolumeCache`, and confirms the SSD is safe to unplug.
   * **Verification Gate:** AST parse check + dry-run verification.
   * **Git Checkpoint:** `git commit -m "feat(step-1.3): add stop-vault safe shutdown script"` + `git tag step-1.3`
