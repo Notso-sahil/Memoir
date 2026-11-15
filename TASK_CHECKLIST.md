@@ -143,7 +143,7 @@
   * **Verification Gate:** AST syntax check on `scripts/build-android-update.ps1`.
   * **Git Checkpoint:** `git commit -m "feat(step-4.4): add signed android apk build and ssd release publisher"` + `git tag step-4.4`
 
-- [ ] **Step 4.5: Full-System End-to-End Integration Verification & Final Release Tag**
+- [x] **Step 4.5: Full-System End-to-End Integration Verification & Final Release Tag**
   * **Action:** Run complete backend `pytest` suite, mobile `tsc --noEmit` check, and PowerShell AST checks across all scripts. Ensure working tree is $100\%$ clean and push all branches and tags to `origin` and `ssd-backup`.
   * **Verification Gate:** Zero errors across all backend tests, TypeScript checks, and PowerShell scripts.
   * **Git Checkpoint:** `git commit -m "chore(release): complete memoir v1.0.0 verification"` + `git tag v1.0.0`
