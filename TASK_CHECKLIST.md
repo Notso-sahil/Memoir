@@ -133,7 +133,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-4.2): build album rules screen and keep-awake sync console"` + `git tag step-4.2`
 
-- [ ] **Step 4.3: Full-Screen Media Viewer & Multi-Network Setup Screen (`MediaViewerModal.tsx`, `NetworkSetupScreen.tsx`, `App.tsx`)**
+- [x] **Step 4.3: Full-Screen Media Viewer & Multi-Network Setup Screen (`MediaViewerModal.tsx`, `NetworkSetupScreen.tsx`, `App.tsx`)**
   * **Action:** Build full-screen photo/video player (streams original $4\text{K}$ video from SSD via HTTP Range requests even after local phone deletion, shows EXIF metadata & SSD Vault protection status, allows downloading original back to phone), Network Setup / QR scanner screen, and bottom tab navigation in `App.tsx`.
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-4.3): add full-screen media viewer, network setup, and navigation"` + `git tag step-4.3`
