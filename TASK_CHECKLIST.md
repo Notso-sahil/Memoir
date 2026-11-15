@@ -97,7 +97,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes and all SQL queries match Section 5C of `blueprint.md`.
   * **Git Checkpoint:** `git commit -m "feat(step-3.2): implement client sqlite ledger and 5-state queries"` + `git tag step-3.2`
 
-- [ ] **Step 3.3: Multi-Network Discovery Service (`src/services/discovery.ts`)**
+- [x] **Step 3.3: Multi-Network Discovery Service (`src/services/discovery.ts`)**
   * **Action:** Implement automatic server discovery combining saved `trusted_networks` IPs, mDNS (`_memoir._tcp.local.`), parallel `/24` LAN subnet sweep on port `8443`, and QR code pairing parser.
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-3.3): implement multi-lan discovery and qr pairing service"` + `git tag step-3.3`
