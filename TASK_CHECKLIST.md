@@ -128,7 +128,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-4.1): build google-photos style timeline grid and status badges"` + `git tag step-4.1`
 
-- [ ] **Step 4.2: Album Inclusion Rules & Sync Console Screens (`AlbumsRuleScreen.tsx` & `SyncConsoleScreen.tsx`)**
+- [x] **Step 4.2: Album Inclusion Rules & Sync Console Screens (`AlbumsRuleScreen.tsx` & `SyncConsoleScreen.tsx`)**
   * **Action:** Build the Album Include/Exclude toggle screen and the OLED-dark Catch-Up Sync Console (activates `expo-keep-awake`, displays live transfer speed in $\text{MB/s}$, progress bar, and the **"Free Up Phone Space"** button).
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-4.2): build album rules screen and keep-awake sync console"` + `git tag step-4.2`
