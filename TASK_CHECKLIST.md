@@ -138,7 +138,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-4.3): add full-screen media viewer, network setup, and navigation"` + `git tag step-4.3`
 
-- [ ] **Step 4.4: Create `scripts/build-android-update.ps1` (Signed Android APK Publisher)**
+- [x] **Step 4.4: Create `scripts/build-android-update.ps1` (Signed Android APK Publisher)**
   * **Action:** Automates incrementing `app.json` version, building the release `.apk` signed with `\Memoir_SSD\config\keystore\memoir-release.keystore`, computing its SHA-256 hash, copying it to `\Memoir_SSD\releases\memoir-latest.apk`, and updating `\Memoir_SSD\releases\version.json`.
   * **Verification Gate:** AST syntax check on `scripts/build-android-update.ps1`.
   * **Git Checkpoint:** `git commit -m "feat(step-4.4): add signed android apk build and ssd release publisher"` + `git tag step-4.4`
