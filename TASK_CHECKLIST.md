@@ -123,7 +123,7 @@
 
 ## PHASE 4: Google Photos-Style UI, Android APK Builder & End-to-End Verification
 
-- [ ] **Step 4.1: Unified Timeline Grid & Asset Tile Components (`AssetGridTile.tsx`, `UpdateBanner.tsx`, `TimelineScreen.tsx`)**
+- [x] **Step 4.1: Unified Timeline Grid & Asset Tile Components (`AssetGridTile.tsx`, `UpdateBanner.tsx`, `TimelineScreen.tsx`)**
   * **Action:** Build $60\text{fps}$ `@shopify/flash-list` photo/video grid grouped by date headers. Renders instant $28$-byte `thumbhash` placeholders transitioning into local URIs (if on phone) or SSD WebP thumbnails (if `ARCHIVED_SERVER_ONLY`), overlaid with status badges (`Synced`, `Archived on SSD Only`, `Excluded`, `Pending`) and multi-select action bar (`Include in Backup` / `Exclude from Backup`).
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-4.1): build google-photos style timeline grid and status badges"` + `git tag step-4.1`

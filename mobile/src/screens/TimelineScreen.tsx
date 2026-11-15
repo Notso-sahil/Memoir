@@ -1,0 +1,448 @@
+/**
+ * 60fps Google Photos-Style Unified Timeline Screen for Memoir Mobile.
+ *
+ * Implements:
+ * 1. FlashList 3-column photo/video grid with date section headers
+ * 2. Instant ThumbHash placeholders transitioning to local/SSD WebP thumbnails
+ * 3. Status badges (Synced, Archived on SSD Only, Excluded, Pending)
+ * 4. Multi-select Action Bar (Include in Backup / Exclude from Backup)
+ * 5. Pull-to-refresh incremental media library scanner
+ * 6. LAN APK update banner
+ */
+
+import { FlashList } from '@shopify/flash-list';
+import { StatusBar } from 'expo-status-bar';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Dimensions,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { AssetGridTile } from '../components/AssetGridTile';
+import { UpdateBanner } from '../components/UpdateBanner';
+import { getTimelineAssets, setManualOverride } from '../db/ledger_queries';
+import { runIncrementalMediaScan } from '../services/scanner';
+import { LocalAssetLedgerRow } from '../types/contracts';
+
+interface TimelineScreenProps {
+  serverBaseUrl: string;
+  token: string;
+  onSelectAsset?: (asset: LocalAssetLedgerRow) => void;
+  onNavigateSync?: () => void;
+}
+
+type TimelineListItem =
+  | { type: 'header'; id: string; title: string; count: number }
+  | { type: 'asset'; id: string; asset: LocalAssetLedgerRow };
+
+function formatDateHeader(epochMs: number): string {
+  const d = new Date(epochMs);
+  const now = new Date();
+
+  const isToday =
+    d.getDate() === now.getDate() &&
+    d.getMonth() === now.getMonth() &&
+    d.getFullYear() === now.getFullYear();
+
+  if (isToday) return 'Today';
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday =
+    d.getDate() === yesterday.getDate() &&
+    d.getMonth() === yesterday.getMonth() &&
+    d.getFullYear() === yesterday.getFullYear();
+
+  if (isYesterday) return 'Yesterday';
+
+  return d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+  });
+}
+
+export const TimelineScreen: React.FC<TimelineScreenProps> = ({
+  serverBaseUrl,
+  token,
+  onSelectAsset,
+  onNavigateSync,
+}) => {
+  const [assets, setAssets] = useState<LocalAssetLedgerRow[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const windowWidth = Dimensions.get('window').width;
+  const tileSize = Math.floor((windowWidth - 4) / 3);
+
+  const isSelectionMode = selectedIds.size > 0;
+
+  // Load assets from client SQLite ledger
+  const loadAssets = useCallback(async () => {
+    try {
+      const items = await getTimelineAssets(500, 0);
+      setAssets(items);
+    } catch {
+      // Handle db error
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAssets();
+  }, [loadAssets]);
+
+  // Pull-to-refresh triggers incremental scanner
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await runIncrementalMediaScan();
+      await loadAssets();
+    } catch (err: any) {
+      Alert.alert('Scan Failed', err.message || 'Unable to scan device media');
+      setIsRefreshing(false);
+    }
+  };
+
+  // Group assets into date sections for FlashList
+  const listData: TimelineListItem[] = useMemo(() => {
+    if (assets.length === 0) return [];
+
+    const grouped: { [key: string]: LocalAssetLedgerRow[] } = {};
+    for (const a of assets) {
+      const headerTitle = formatDateHeader(a.captured_at);
+      if (!grouped[headerTitle]) {
+        grouped[headerTitle] = [];
+      }
+      grouped[headerTitle].push(a);
+    }
+
+    const result: TimelineListItem[] = [];
+    for (const [title, groupAssets] of Object.entries(grouped)) {
+      result.push({
+        type: 'header',
+        id: `hdr_${title}`,
+        title,
+        count: groupAssets.length,
+      });
+      for (const a of groupAssets) {
+        result.push({
+          type: 'asset',
+          id: a.device_asset_id,
+          asset: a,
+        });
+      }
+    }
+    return result;
+  }, [assets]);
+
+  // Selection handlers
+  const handleTilePress = (asset: LocalAssetLedgerRow) => {
+    if (isSelectionMode) {
+      const next = new Set(selectedIds);
+      if (next.has(asset.device_asset_id)) {
+        next.delete(asset.device_asset_id);
+      } else {
+        next.add(asset.device_asset_id);
+      }
+      setSelectedIds(next);
+    } else if (onSelectAsset) {
+      onSelectAsset(asset);
+    }
+  };
+
+  const handleTileLongPress = (asset: LocalAssetLedgerRow) => {
+    const next = new Set(selectedIds);
+    next.add(asset.device_asset_id);
+    setSelectedIds(next);
+  };
+
+  const handleIncludeSelected = async () => {
+    for (const id of selectedIds) {
+      await setManualOverride(id, 'FORCE_INCLUDE');
+    }
+    setSelectedIds(new Set());
+    await loadAssets();
+  };
+
+  const handleExcludeSelected = async () => {
+    for (const id of selectedIds) {
+      await setManualOverride(id, 'FORCE_EXCLUDE');
+    }
+    setSelectedIds(new Set());
+    await loadAssets();
+  };
+
+  const handleDeselectAll = () => {
+    setSelectedIds(new Set());
+  };
+
+  // Render item for FlashList
+  const renderItem = ({ item }: { item: TimelineListItem }) => {
+    if (item.type === 'header') {
+      return (
+        <View style={styles.headerRow}>
+          <Text style={styles.headerTitle}>{item.title}</Text>
+          <Text style={styles.headerCount}>{item.count} items</Text>
+        </View>
+      );
+    }
+
+    const asset = item.asset;
+    return (
+      <AssetGridTile
+        asset={asset}
+        serverBaseUrl={serverBaseUrl}
+        token={token}
+        tileSize={tileSize}
+        isSelected={selectedIds.has(asset.device_asset_id)}
+        isSelectionMode={isSelectionMode}
+        onPress={handleTilePress}
+        onLongPress={handleTileLongPress}
+      />
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar style="light" />
+
+      {/* Top LAN APK Update Banner */}
+      <UpdateBanner serverBaseUrl={serverBaseUrl} />
+
+      {/* Main App Bar / Multi-Select Bar */}
+      {isSelectionMode ? (
+        <View style={styles.selectionBar}>
+          <TouchableOpacity onPress={handleDeselectAll} style={styles.selectionCancel}>
+            <Text style={styles.cancelText}>✕</Text>
+          </TouchableOpacity>
+          <Text style={styles.selectionCount}>{selectedIds.size} selected</Text>
+          <View style={styles.selectionActions}>
+            <TouchableOpacity style={styles.actionButtonInclude} onPress={handleIncludeSelected}>
+              <Text style={styles.actionButtonText}>+ Include</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.actionButtonExclude} onPress={handleExcludeSelected}>
+              <Text style={styles.actionButtonText}>- Exclude</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.appBar}>
+          <View style={styles.titleRow}>
+            <Text style={styles.appTitle}>Memoir</Text>
+            <View style={[styles.serverDot, serverBaseUrl ? styles.dotOnline : styles.dotOffline]} />
+            <Text style={styles.serverStatusText}>{serverBaseUrl ? 'Vault Online' : 'Offline'}</Text>
+          </View>
+          <View style={styles.topRightActions}>
+            {onNavigateSync && (
+              <TouchableOpacity style={styles.syncNavButton} onPress={onNavigateSync}>
+                <Text style={styles.syncNavText}>Sync Console</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      )}
+
+      {/* Grid Content */}
+      {isLoading ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color="#4dabf7" />
+          <Text style={styles.loadingText}>Opening Memoir Ledger...</Text>
+        </View>
+      ) : listData.length === 0 ? (
+        <View style={styles.centerContainer}>
+          <Text style={styles.emptyTitle}>No Photos or Videos Yet</Text>
+          <Text style={styles.emptySubText}>
+            Tap below to scan your device gallery and build your local timeline.
+          </Text>
+          <TouchableOpacity style={styles.scanButton} onPress={handleRefresh}>
+            <Text style={styles.scanButtonText}>Scan Device Photos</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <FlashList
+          data={listData}
+          renderItem={renderItem}
+          keyExtractor={(item) => item.id}
+          numColumns={3}
+          getItemType={(item) => item.type}
+          overrideItemLayout={(layout, item) => {
+            if (item.type === 'header') {
+              layout.span = 3;
+            } else {
+              layout.span = 1;
+            }
+          }}
+          refreshing={isRefreshing}
+          onRefresh={handleRefresh}
+        />
+      )}
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#121212',
+  },
+  appBar: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#222222',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  appTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.5,
+  },
+  serverDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginLeft: 10,
+    marginRight: 6,
+  },
+  dotOnline: {
+    backgroundColor: '#40c057',
+  },
+  dotOffline: {
+    backgroundColor: '#868e96',
+  },
+  serverStatusText: {
+    fontSize: 12,
+    color: '#adb5bd',
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  syncNavButton: {
+    backgroundColor: '#1e3a5f',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  syncNavText: {
+    color: '#74c0fc',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  selectionBar: {
+    height: 56,
+    backgroundColor: '#182433',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e3a5f',
+  },
+  selectionCancel: {
+    padding: 6,
+    marginRight: 10,
+  },
+  cancelText: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  selectionCount: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '700',
+    flex: 1,
+  },
+  selectionActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  actionButtonInclude: {
+    backgroundColor: '#2b8a3e',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 8,
+  },
+  actionButtonExclude: {
+    backgroundColor: '#495057',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  actionButtonText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingTop: 16,
+    paddingBottom: 8,
+    backgroundColor: '#121212',
+  },
+  headerTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#f8f9fa',
+  },
+  headerCount: {
+    fontSize: 12,
+    color: '#868e96',
+  },
+  centerContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  loadingText: {
+    color: '#adb5bd',
+    marginTop: 12,
+    fontSize: 14,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#f8f9fa',
+    marginBottom: 8,
+  },
+  emptySubText: {
+    fontSize: 14,
+    color: '#868e96',
+    textAlign: 'center',
+    marginBottom: 20,
+    lineHeight: 20,
+  },
+  scanButton: {
+    backgroundColor: '#1971c2',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  scanButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+});
