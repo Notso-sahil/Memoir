@@ -1,0 +1,455 @@
+/**
+ * Typed SQLite CRUD Helpers for Memoir Mobile Client Ledger.
+ *
+ * Implements 5-state lifecycle management for photos and videos.
+ * Protects ARCHIVED_SERVER_ONLY and SYNCED_BOTH invariants.
+ */
+
+import { getClientDatabase } from './client_db';
+import {
+  AlbumRuleBackup,
+  AlbumSyncRuleRow,
+  LocalAssetLedgerRow,
+  ManualOverride,
+  ManualOverrideBackup,
+  SyncState,
+  TrustedNetworkProfile,
+  UploadChunkQueueRow,
+} from '../types/contracts';
+
+// ==========================================
+// 1. LOCAL ASSET LEDGER (5-STATE LIFECYCLE)
+// ==========================================
+
+/**
+ * Inserts or updates a discovered asset from local media library scan.
+ * CRITICAL INVARIANT: NEVER resets or downgrades an asset that is already
+ * SYNCED_BOTH or ARCHIVED_SERVER_ONLY.
+ */
+export async function upsertDiscoveredAsset(asset: LocalAssetLedgerRow): Promise<void> {
+  const db = await getClientDatabase();
+
+  // Check if asset already exists in local ledger
+  const existing = await db.getFirstAsync<LocalAssetLedgerRow>(
+    'SELECT sync_state, manual_override, server_asset_id, thumbhash, local_uri FROM local_asset_ledger WHERE device_asset_id = ?;',
+    [asset.device_asset_id]
+  );
+
+  if (!existing) {
+    // New discovery: insert with initial state
+    await db.runAsync(
+      `INSERT INTO local_asset_ledger (
+        device_asset_id, sha256_hash, quick_signature, album_id, media_type,
+        filename, file_size_bytes, captured_at, duration_seconds, sync_state,
+        manual_override, server_asset_id, thumbhash, local_uri, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+      [
+        asset.device_asset_id,
+        asset.sha256_hash ?? null,
+        asset.quick_signature,
+        asset.album_id,
+        asset.media_type,
+        asset.filename,
+        asset.file_size_bytes,
+        asset.captured_at,
+        asset.duration_seconds ?? 0,
+        asset.sync_state,
+        asset.manual_override ?? 'NONE',
+        asset.server_asset_id ?? null,
+        asset.thumbhash ?? null,
+        asset.local_uri ?? null,
+        Date.now(),
+      ]
+    );
+    return;
+  }
+
+  // If already safely on SSD, preserve SYNCED_BOTH / ARCHIVED_SERVER_ONLY state
+  if (existing.sync_state === 'SYNCED_BOTH' || existing.sync_state === 'ARCHIVED_SERVER_ONLY') {
+    await db.runAsync(
+      `UPDATE local_asset_ledger
+       SET quick_signature = ?, album_id = ?, filename = ?, file_size_bytes = ?,
+           local_uri = COALESCE(?, local_uri), updated_at = ?
+       WHERE device_asset_id = ?;`,
+      [
+        asset.quick_signature,
+        asset.album_id,
+        asset.filename,
+        asset.file_size_bytes,
+        asset.local_uri ?? null,
+        Date.now(),
+        asset.device_asset_id,
+      ]
+    );
+    return;
+  }
+
+  // If user has a manual override, respect manual override over album rules
+  const targetSyncState =
+    existing.manual_override === 'FORCE_INCLUDE'
+      ? 'PENDING_SYNC'
+      : existing.manual_override === 'FORCE_EXCLUDE'
+      ? 'EXCLUDED_LOCAL'
+      : asset.sync_state;
+
+  await db.runAsync(
+    `UPDATE local_asset_ledger
+     SET quick_signature = ?, album_id = ?, filename = ?, file_size_bytes = ?,
+         sync_state = ?, local_uri = ?, updated_at = ?
+     WHERE device_asset_id = ?;`,
+    [
+      asset.quick_signature,
+      asset.album_id,
+      asset.filename,
+      asset.file_size_bytes,
+      targetSyncState,
+      asset.local_uri ?? null,
+      Date.now(),
+      asset.device_asset_id,
+    ]
+  );
+}
+
+/**
+ * Returns an asset by its local device native ID.
+ */
+export async function getAssetById(deviceAssetId: string): Promise<LocalAssetLedgerRow | null> {
+  const db = await getClientDatabase();
+  return await db.getFirstAsync<LocalAssetLedgerRow>(
+    'SELECT * FROM local_asset_ledger WHERE device_asset_id = ?;',
+    [deviceAssetId]
+  );
+}
+
+/**
+ * Returns an asset by its SHA-256 hash.
+ */
+export async function getAssetBySha256(sha256: string): Promise<LocalAssetLedgerRow | null> {
+  const db = await getClientDatabase();
+  return await db.getFirstAsync<LocalAssetLedgerRow>(
+    'SELECT * FROM local_asset_ledger WHERE sha256_hash = ?;',
+    [sha256]
+  );
+}
+
+/**
+ * Returns all assets matching a particular SyncState.
+ */
+export async function getAssetsBySyncState(state: SyncState, limit: number = 200): Promise<LocalAssetLedgerRow[]> {
+  const db = await getClientDatabase();
+  return await db.getAllAsync<LocalAssetLedgerRow>(
+    'SELECT * FROM local_asset_ledger WHERE sync_state = ? ORDER BY captured_at DESC LIMIT ?;',
+    [state, limit]
+  );
+}
+
+/**
+ * Returns candidate assets that need lazy SHA-256 computation before delta check.
+ */
+export async function getPendingCandidatesWithoutHash(limit: number = 50): Promise<LocalAssetLedgerRow[]> {
+  const db = await getClientDatabase();
+  return await db.getAllAsync<LocalAssetLedgerRow>(
+    'SELECT * FROM local_asset_ledger WHERE sync_state = ? AND sha256_hash IS NULL LIMIT ?;',
+    ['PENDING_SYNC', limit]
+  );
+}
+
+/**
+ * Updates an asset's computed SHA-256 hash.
+ */
+export async function updateAssetSha256(deviceAssetId: string, sha256: string): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    'UPDATE local_asset_ledger SET sha256_hash = ?, updated_at = ? WHERE device_asset_id = ?;',
+    [sha256, Date.now(), deviceAssetId]
+  );
+}
+
+/**
+ * Marks an asset as safely uploaded and verified on the SSD vault (SYNCED_BOTH).
+ */
+export async function markAssetSynced(
+  deviceAssetId: string,
+  serverAssetId: string,
+  thumbhash: string
+): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    `UPDATE local_asset_ledger
+     SET sync_state = 'SYNCED_BOTH', server_asset_id = ?, thumbhash = ?, updated_at = ?
+     WHERE device_asset_id = ?;`,
+    [serverAssetId, thumbhash, Date.now(), deviceAssetId]
+  );
+}
+
+/**
+ * Marks an asset as safely deleted on phone to free up space (ARCHIVED_SERVER_ONLY).
+ * Sets local_uri = null to release local file reference.
+ */
+export async function markAssetArchivedServerOnly(deviceAssetId: string): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    `UPDATE local_asset_ledger
+     SET sync_state = 'ARCHIVED_SERVER_ONLY', local_uri = NULL, updated_at = ?
+     WHERE device_asset_id = ?;`,
+    [Date.now(), deviceAssetId]
+  );
+}
+
+/**
+ * Sets per-asset manual override (FORCE_INCLUDE / FORCE_EXCLUDE / NONE).
+ */
+export async function setManualOverride(
+  deviceAssetId: string,
+  override: ManualOverride
+): Promise<void> {
+  const db = await getClientDatabase();
+  const asset = await getAssetById(deviceAssetId);
+  if (!asset) return;
+
+  // Never revert ARCHIVED_SERVER_ONLY
+  if (asset.sync_state === 'ARCHIVED_SERVER_ONLY') {
+    await db.runAsync(
+      'UPDATE local_asset_ledger SET manual_override = ?, updated_at = ? WHERE device_asset_id = ?;',
+      [override, Date.now(), deviceAssetId]
+    );
+    return;
+  }
+
+  let newState: SyncState = asset.sync_state;
+  if (override === 'FORCE_INCLUDE' && asset.sync_state === 'EXCLUDED_LOCAL') {
+    newState = 'PENDING_SYNC';
+  } else if (override === 'FORCE_EXCLUDE') {
+    newState = 'EXCLUDED_LOCAL';
+  }
+
+  await db.runAsync(
+    'UPDATE local_asset_ledger SET manual_override = ?, sync_state = ?, updated_at = ? WHERE device_asset_id = ?;',
+    [override, newState, Date.now(), deviceAssetId]
+  );
+}
+
+/**
+ * Returns timeline assets for the 60fps gallery grid, sorted by captured_at DESC.
+ */
+export async function getTimelineAssets(limit: number = 100, offset: number = 0): Promise<LocalAssetLedgerRow[]> {
+  const db = await getClientDatabase();
+  return await db.getAllAsync<LocalAssetLedgerRow>(
+    `SELECT * FROM local_asset_ledger
+     WHERE sync_state != 'SERVER_TRASHED'
+     ORDER BY captured_at DESC
+     LIMIT ? OFFSET ?;`,
+    [limit, offset]
+  );
+}
+
+/**
+ * Counts assets grouped by sync_state.
+ */
+export async function countAssetsByState(): Promise<Record<SyncState, number>> {
+  const db = await getClientDatabase();
+  const rows = await db.getAllAsync<{ sync_state: SyncState; count: number }>(
+    'SELECT sync_state, COUNT(*) as count FROM local_asset_ledger GROUP BY sync_state;'
+  );
+
+  const result: Record<SyncState, number> = {
+    PENDING_SYNC: 0,
+    EXCLUDED_LOCAL: 0,
+    SYNCED_BOTH: 0,
+    ARCHIVED_SERVER_ONLY: 0,
+    SERVER_TRASHED: 0,
+  };
+
+  for (const r of rows) {
+    if (r.sync_state in result) {
+      result[r.sync_state] = r.count;
+    }
+  }
+  return result;
+}
+
+/**
+ * Returns all verified SYNCED_BOTH assets eligible for "Free Up Space" deletion on phone.
+ */
+export async function getSyncedAssetsEligibleForFreeSpace(): Promise<LocalAssetLedgerRow[]> {
+  const db = await getClientDatabase();
+  return await db.getAllAsync<LocalAssetLedgerRow>(
+    `SELECT * FROM local_asset_ledger
+     WHERE sync_state = 'SYNCED_BOTH' AND local_uri IS NOT NULL AND server_asset_id IS NOT NULL;`
+  );
+}
+
+// ==========================================
+// 2. ALBUM SYNC RULES
+// ==========================================
+
+export async function upsertAlbumRule(
+  albumId: string,
+  title: string,
+  count: number,
+  isIncluded?: number
+): Promise<void> {
+  const db = await getClientDatabase();
+  const existing = await db.getFirstAsync<AlbumSyncRuleRow>(
+    'SELECT * FROM album_sync_rules WHERE album_id = ?;',
+    [albumId]
+  );
+
+  if (!existing) {
+    // Default Camera / Recents / DCIM to included = 1
+    const defaultIncluded = isIncluded ?? (/(camera|recents|dcim)/i.test(title) ? 1 : 0);
+    await db.runAsync(
+      'INSERT INTO album_sync_rules (album_id, album_title, asset_count, is_included) VALUES (?, ?, ?, ?);',
+      [albumId, title, count, defaultIncluded]
+    );
+  } else {
+    await db.runAsync(
+      'UPDATE album_sync_rules SET album_title = ?, asset_count = ?, is_included = COALESCE(?, is_included) WHERE album_id = ?;',
+      [title, count, isIncluded ?? null, albumId]
+    );
+  }
+}
+
+export async function getAllAlbumRules(): Promise<AlbumSyncRuleRow[]> {
+  const db = await getClientDatabase();
+  return await db.getAllAsync<AlbumSyncRuleRow>('SELECT * FROM album_sync_rules ORDER BY album_title ASC;');
+}
+
+export async function getAlbumRule(albumId: string): Promise<AlbumSyncRuleRow | null> {
+  const db = await getClientDatabase();
+  return await db.getFirstAsync<AlbumSyncRuleRow>('SELECT * FROM album_sync_rules WHERE album_id = ?;', [albumId]);
+}
+
+export async function setAlbumInclusion(albumId: string, isIncluded: boolean): Promise<void> {
+  const db = await getClientDatabase();
+  const val = isIncluded ? 1 : 0;
+  await db.runAsync('UPDATE album_sync_rules SET is_included = ? WHERE album_id = ?;', [val, albumId]);
+
+  // Recalculate assets belonging to this album that do not have a manual override
+  const targetState: SyncState = isIncluded ? 'PENDING_SYNC' : 'EXCLUDED_LOCAL';
+  await db.runAsync(
+    `UPDATE local_asset_ledger
+     SET sync_state = ?, updated_at = ?
+     WHERE album_id = ? AND manual_override = 'NONE' AND sync_state IN ('PENDING_SYNC', 'EXCLUDED_LOCAL');`,
+    [targetState, Date.now(), albumId]
+  );
+}
+
+// ==========================================
+// 3. UPLOAD CHUNK QUEUE (RESUMABLE 8 MB ENGINE)
+// ==========================================
+
+export async function enqueueUploadSession(queueItem: UploadChunkQueueRow): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    `INSERT OR REPLACE INTO upload_chunk_queue (
+      upload_session_id, device_asset_id, sha256_hash, total_size_bytes,
+      chunk_size_bytes, total_chunks, last_completed_chunk, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
+    [
+      queueItem.upload_session_id,
+      queueItem.device_asset_id,
+      queueItem.sha256_hash,
+      queueItem.total_size_bytes,
+      queueItem.chunk_size_bytes,
+      queueItem.total_chunks,
+      queueItem.last_completed_chunk,
+      Date.now(),
+    ]
+  );
+}
+
+export async function getActiveUploadSession(deviceAssetId: string): Promise<UploadChunkQueueRow | null> {
+  const db = await getClientDatabase();
+  return await db.getFirstAsync<UploadChunkQueueRow>(
+    'SELECT * FROM upload_chunk_queue WHERE device_asset_id = ?;',
+    [deviceAssetId]
+  );
+}
+
+export async function updateLastCompletedChunk(uploadSessionId: string, chunkIndex: number): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    'UPDATE upload_chunk_queue SET last_completed_chunk = ?, updated_at = ? WHERE upload_session_id = ?;',
+    [chunkIndex, Date.now(), uploadSessionId]
+  );
+}
+
+export async function removeUploadSession(uploadSessionId: string): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync('DELETE FROM upload_chunk_queue WHERE upload_session_id = ?;', [uploadSessionId]);
+}
+
+// ==========================================
+// 4. TRUSTED NETWORK PROFILES
+// ==========================================
+
+export async function saveTrustedNetwork(profile: Omit<TrustedNetworkProfile, 'id'>): Promise<void> {
+  const db = await getClientDatabase();
+  const existing = await db.getFirstAsync<TrustedNetworkProfile>(
+    'SELECT * FROM trusted_networks WHERE network_ssid = ?;',
+    [profile.network_ssid]
+  );
+
+  if (existing) {
+    await db.runAsync(
+      `UPDATE trusted_networks
+       SET last_known_server_ip = ?, subnet_cidr = ?, auto_sync_enabled = ?
+       WHERE network_ssid = ?;`,
+      [profile.last_known_server_ip, profile.subnet_cidr, profile.auto_sync_enabled, profile.network_ssid]
+    );
+  } else {
+    await db.runAsync(
+      `INSERT INTO trusted_networks (network_ssid, subnet_cidr, last_known_server_ip, auto_sync_enabled)
+       VALUES (?, ?, ?, ?);`,
+      [profile.network_ssid, profile.subnet_cidr, profile.last_known_server_ip, profile.auto_sync_enabled]
+    );
+  }
+}
+
+export async function getTrustedNetworks(): Promise<TrustedNetworkProfile[]> {
+  const db = await getClientDatabase();
+  return await db.getAllAsync<TrustedNetworkProfile>('SELECT * FROM trusted_networks ORDER BY id DESC;');
+}
+
+export async function updateServerIpForSSID(ssid: string, ip: string): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync('UPDATE trusted_networks SET last_known_server_ip = ? WHERE network_ssid = ?;', [ip, ssid]);
+}
+
+// ==========================================
+// 5. LEDGER BACKUP EXTRACTORS (FOR SSD BACKUP)
+// ==========================================
+
+export async function exportLedgerBackupData(): Promise<{
+  album_rules: AlbumRuleBackup[];
+  manual_overrides: ManualOverrideBackup[];
+}> {
+  const db = await getClientDatabase();
+
+  const rules = await db.getAllAsync<AlbumSyncRuleRow>('SELECT album_id, album_title, is_included FROM album_sync_rules;');
+  const overrides = await db.getAllAsync<{
+    device_asset_id: string;
+    sha256_hash: string | null;
+    sync_state: SyncState;
+    manual_override: ManualOverride;
+  }>(
+    `SELECT device_asset_id, sha256_hash, sync_state, manual_override
+     FROM local_asset_ledger
+     WHERE manual_override != 'NONE';`
+  );
+
+  return {
+    album_rules: rules.map((r) => ({
+      album_id: r.album_id,
+      album_title: r.album_title,
+      is_included: r.is_included,
+    })),
+    manual_overrides: overrides.map((o) => ({
+      device_asset_id: o.device_asset_id,
+      sha256_hash: o.sha256_hash || '',
+      sync_state: o.sync_state,
+      manual_override: o.manual_override,
+    })),
+  };
+}

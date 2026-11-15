@@ -92,7 +92,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with $0$ errors.
   * **Git Checkpoint:** `git commit -m "feat(step-3.1): initialize expo mobile project and shared contracts"` + `git tag step-3.1`
 
-- [ ] **Step 3.2: Client SQLite Database & 5-State Ledger Queries (`src/db/client_db.ts` & `ledger_queries.ts`)**
+- [x] **Step 3.2: Client SQLite Database & 5-State Ledger Queries (`src/db/client_db.ts` & `ledger_queries.ts`)**
   * **Action:** Implement `expo-sqlite` database initialization, `PRAGMA user_version` migration runner, and typed CRUD helpers for `local_asset_ledger`, `album_sync_rules`, `upload_chunk_queue`, and `trusted_networks`.
   * **Verification Gate:** `npx tsc --noEmit` passes and all SQL queries match Section 5C of `blueprint.md`.
   * **Git Checkpoint:** `git commit -m "feat(step-3.2): implement client sqlite ledger and 5-state queries"` + `git tag step-3.2`
