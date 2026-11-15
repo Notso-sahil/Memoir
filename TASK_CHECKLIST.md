@@ -107,7 +107,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes and state transition rules match Section 3A of `blueprint.md`.
   * **Git Checkpoint:** `git commit -m "feat(step-3.4): implement photo/video scanner and include/exclude rule engine"` + `git tag step-3.4`
 
-- [ ] **Step 3.5: Resumable $8\text{ MB}$ Chunked Sync Engine (`src/services/sync_engine.ts`)**
+- [x] **Step 3.5: Resumable $8\text{ MB}$ Chunked Sync Engine (`src/services/sync_engine.ts`)**
   * **Action:** Implement lazy SHA-256 hashing for `PENDING_SYNC` assets, batch `/api/v1/sync/delta-check` handshake, resumable $8\text{ MB}$ chunk streaming with `X-Chunk-SHA256`, real-time $\text{MB/s}$ progress emitter, and automatic post-sync `PUT /api/v1/sync/ledger-backup`.
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-3.5): implement delta handshake and 8mb chunked sync engine"` + `git tag step-3.5`
