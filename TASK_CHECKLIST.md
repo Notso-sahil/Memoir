@@ -87,7 +87,7 @@
 
 ## PHASE 3: React Native (Expo) Local SQLite Ledger & Core Services
 
-- [ ] **Step 3.1: Initialize Expo TypeScript Project & Offline Dependencies (`/mobile`)**
+- [x] **Step 3.1: Initialize Expo TypeScript Project & Offline Dependencies (`/mobile`)**
   * **Action:** Scaffold `mobile/` with Expo SDK, configure `app.json` permissions (`READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `ACCESS_MEDIA_LOCATION`, `REQUEST_INSTALL_PACKAGES`, iOS `NSPhotoLibraryUsageDescription`, `NSLocalNetworkUsageDescription`, `_memoir._tcp`), and create `src/types/contracts.ts` matching `API_AND_SCHEMA_CONTRACTS.md`.
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with $0$ errors.
   * **Git Checkpoint:** `git commit -m "feat(step-3.1): initialize expo mobile project and shared contracts"` + `git tag step-3.1`
