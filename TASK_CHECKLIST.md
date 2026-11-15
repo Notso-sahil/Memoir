@@ -112,7 +112,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-3.5): implement delta handshake and 8mb chunked sync engine"` + `git tag step-3.5`
 
-- [ ] **Step 3.6: Verified "Free Up Phone Space" & Android LAN APK Auto-Updater (`space_freer.ts` & `apk_updater.ts`)**
+- [x] **Step 3.6: Verified "Free Up Phone Space" & Android LAN APK Auto-Updater (`space_freer.ts` & `apk_updater.ts`)**
   * **Action:**
     1. `space_freer.ts`: Selects only SSD-verified `SYNCED_BOTH` assets, calls `MediaLibrary.deleteAssetsAsync`, transitions local state to `ARCHIVED_SERVER_ONLY` (`local_uri = null`), and calls `PATCH /api/v1/media/device-status`.
     2. `apk_updater.ts`: On Android, checks `GET /api/v1/system/version`, downloads `/api/v1/system/apk/download` to cache, verifies `apk_sha256`, and launches Android's native Package Installer via `expo-intent-launcher`.
