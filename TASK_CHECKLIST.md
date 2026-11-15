@@ -102,7 +102,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes with zero errors.
   * **Git Checkpoint:** `git commit -m "feat(step-3.3): implement multi-lan discovery and qr pairing service"` + `git tag step-3.3`
 
-- [ ] **Step 3.4: Incremental Media Scanner & Include/Exclude Rule Engine (`src/services/scanner.ts`)**
+- [x] **Step 3.4: Incremental Media Scanner & Include/Exclude Rule Engine (`src/services/scanner.ts`)**
   * **Action:** Implement `expo-media-library` scanner (strictly `photo` and `video` media types, plus iOS Live Photo paired video detection). Evaluates `album_sync_rules` and per-asset `manual_override` (`FORCE_INCLUDE` / `FORCE_EXCLUDE`) to assign `PENDING_SYNC` vs `EXCLUDED_LOCAL` without ever modifying already `SYNCED_BOTH` or `ARCHIVED_SERVER_ONLY` records.
   * **Verification Gate:** `npx tsc --noEmit` passes and state transition rules match Section 3A of `blueprint.md`.
   * **Git Checkpoint:** `git commit -m "feat(step-3.4): implement photo/video scanner and include/exclude rule engine"` + `git tag step-3.4`
