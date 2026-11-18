@@ -64,7 +64,17 @@ export interface SystemVersionResponse {
   config: SystemConfig;
 }
 
-// 3.3 POST /api/v1/auth/login
+// 3.3 POST /api/v1/auth/login & /api/v1/auth/register
+export interface RegisterRequest {
+  username: string;
+  password: string;
+  display_name: string;
+  device_id: string;
+  device_name: string;
+  os_type: DeviceOS;
+  app_version: string;
+}
+
 export interface LoginRequest {
   username: string;
   password: string;

@@ -20,7 +20,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { LoginRequest, LoginResponse } from '../types/contracts';
+import { LoginRequest, LoginResponse, RegisterRequest } from '../types/contracts';
 
 interface LoginScreenProps {
   initialServerUrl?: string;
@@ -38,7 +38,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   deviceId,
   onLoginSuccess,
 }) => {
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [serverUrl, setServerUrl] = useState(initialServerUrl);
+  const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [deviceName, setDeviceName] = useState(
@@ -52,41 +54,61 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   }, [initialServerUrl, serverUrl]);
 
-  const handleLogin = async () => {
+  const handleSubmit = async () => {
     const trimmedUrl = serverUrl.trim().replace(/\/+$/, '');
-    const trimmedUser = username.trim();
+    const trimmedUser = username.trim().toLowerCase();
+    const trimmedDisplayName = displayName.trim();
 
     if (!trimmedUrl) {
       Alert.alert('Missing Server URL', 'Please enter your Memoir vault LAN IP or hostname.');
       return;
     }
+    if (authMode === 'register' && !trimmedDisplayName) {
+      Alert.alert('Missing Name', 'Please enter your name (e.g. Mom, Joseph, Sarah).');
+      return;
+    }
     if (!trimmedUser || !password) {
-      Alert.alert('Missing Credentials', 'Please enter your username and password.');
+      Alert.alert('Missing Credentials', 'Please enter a username and password.');
+      return;
+    }
+    if (authMode === 'register' && trimmedUser.length < 3) {
+      Alert.alert('Invalid Username', 'Username must be at least 3 characters.');
       return;
     }
 
     setIsLoading(true);
 
     try {
-      const loginPayload: LoginRequest = {
-        username: trimmedUser,
-        password,
-        device_id: deviceId,
-        device_name: deviceName.trim() || 'Mobile Device',
-        os_type: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
-        app_version: '1.0.0',
-      };
+      const endpoint = authMode === 'register' ? '/api/v1/auth/register' : '/api/v1/auth/login';
+      const payload: LoginRequest | RegisterRequest = authMode === 'register'
+        ? {
+            username: trimmedUser,
+            password,
+            display_name: trimmedDisplayName,
+            device_id: deviceId,
+            device_name: deviceName.trim() || 'Mobile Device',
+            os_type: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
+            app_version: '2.1.0',
+          }
+        : {
+            username: trimmedUser,
+            password,
+            device_id: deviceId,
+            device_name: deviceName.trim() || 'Mobile Device',
+            os_type: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
+            app_version: '2.1.0',
+          };
 
-      const res = await fetch(`${trimmedUrl}/api/v1/auth/login`, {
+      const res = await fetch(`${trimmedUrl}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(loginPayload),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
-        const msg = errorData.detail?.message || errorData.message || `Login failed (HTTP ${res.status})`;
-        Alert.alert('Authentication Failed', msg);
+        const msg = errorData.detail?.message || errorData.message || `${authMode === 'register' ? 'Registration' : 'Login'} failed (HTTP ${res.status})`;
+        Alert.alert(authMode === 'register' ? 'Registration Failed' : 'Authentication Failed', msg);
         setIsLoading(false);
         return;
       }
@@ -126,7 +148,39 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           {/* Form */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Sign In to Vault</Text>
+            {/* Mode Switcher */}
+            <View style={styles.segmentedContainer}>
+              <TouchableOpacity
+                style={[styles.segmentButton, authMode === 'login' && styles.segmentButtonActive]}
+                onPress={() => setAuthMode('login')}
+              >
+                <Text
+                  style={[
+                    styles.segmentButtonText,
+                    authMode === 'login' && styles.segmentButtonTextActive,
+                  ]}
+                >
+                  Sign In
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.segmentButton, authMode === 'register' && styles.segmentButtonActive]}
+                onPress={() => setAuthMode('register')}
+              >
+                <Text
+                  style={[
+                    styles.segmentButtonText,
+                    authMode === 'register' && styles.segmentButtonTextActive,
+                  ]}
+                >
+                  Join Vault
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.cardTitle}>
+              {authMode === 'register' ? 'Create Family Account' : 'Sign In to Vault'}
+            </Text>
 
             <Text style={styles.label}>Vault Server Address</Text>
             <TextInput
@@ -138,6 +192,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               autoCapitalize="none"
               autoCorrect={false}
             />
+
+            {authMode === 'register' && (
+              <>
+                <Text style={styles.label}>Your Name / Display Name</Text>
+                <TextInput
+                  style={styles.input}
+                  value={displayName}
+                  onChangeText={setDisplayName}
+                  placeholder="e.g. Mom, Joseph, Sarah"
+                  placeholderTextColor="#555"
+                />
+              </>
+            )}
 
             <Text style={styles.label}>Username</Text>
             <TextInput
@@ -172,13 +239,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
             <TouchableOpacity
               style={[styles.loginButton, isLoading && styles.buttonDisabled]}
-              onPress={handleLogin}
+              onPress={handleSubmit}
               disabled={isLoading}
             >
               {isLoading ? (
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
-                <Text style={styles.loginButtonText}>Connect to Vault</Text>
+                <Text style={styles.loginButtonText}>
+                  {authMode === 'register' ? 'Join Family Vault' : 'Connect to Vault'}
+                </Text>
               )}
             </TouchableOpacity>
           </View>
@@ -234,6 +303,33 @@ const styles = StyleSheet.create({
     padding: 24,
     borderWidth: 1,
     borderColor: '#232332',
+  },
+  segmentedContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#0d0d12',
+    borderRadius: 10,
+    padding: 4,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#2b2b3d',
+  },
+  segmentButton: {
+    flex: 1,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  segmentButtonActive: {
+    backgroundColor: '#3b82f6',
+  },
+  segmentButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#8b8b9e',
+  },
+  segmentButtonTextActive: {
+    color: '#ffffff',
+    fontWeight: '700',
   },
   cardTitle: {
     fontSize: 18,

@@ -37,6 +37,17 @@ class ErrorResponse(BaseModel):
 
 
 # Auth Schemas
+class RegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    username: str = Field(..., min_length=3, max_length=20, pattern=r"^[a-zA-Z0-9_]+$")
+    password: str = Field(..., min_length=4)
+    display_name: str = Field(..., min_length=1, max_length=50)
+    device_id: str
+    device_name: str
+    os_type: DeviceOS
+    app_version: str
+
+
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     username: str
