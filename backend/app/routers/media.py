@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
+import aiofiles
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, StreamingResponse
 
@@ -174,13 +175,13 @@ async def get_original(
 
     chunk_length = end - start + 1
 
-    def iter_bytes():
-        with open(file_path, "rb") as f:
-            f.seek(start)
+    async def iter_bytes_async():
+        async with aiofiles.open(file_path, "rb") as f:
+            await f.seek(start)
             remaining = chunk_length
             while remaining > 0:
                 read_size = min(65536, remaining)
-                data = f.read(read_size)
+                data = await f.read(read_size)
                 if not data:
                     break
                 remaining -= len(data)
@@ -192,7 +193,7 @@ async def get_original(
         "Content-Length": str(chunk_length),
         "Content-Type": mime_type,
     }
-    return StreamingResponse(iter_bytes(), status_code=status.HTTP_206_PARTIAL_CONTENT, headers=headers)
+    return StreamingResponse(iter_bytes_async(), status_code=status.HTTP_206_PARTIAL_CONTENT, headers=headers)
 
 
 @router.patch("/device-status", response_model=DeviceStatusUpdateResponse)

@@ -118,8 +118,131 @@ export async function performDeltaCheckHandshake(
   return data.need_upload;
 }
 
+interface StreamChunkBuffer {
+  reader: ReadableStreamDefaultReader<Uint8Array>;
+  leftover: Uint8Array | null;
+  leftoverOffset: number;
+  done: boolean;
+}
+
+async function readChunkFromStream(
+  state: StreamChunkBuffer,
+  chunkSize: number
+): Promise<Uint8Array | null> {
+  if (state.done && (!state.leftover || state.leftoverOffset >= state.leftover.length)) {
+    return null;
+  }
+
+  const parts: Uint8Array[] = [];
+  let collected = 0;
+
+  if (state.leftover && state.leftoverOffset < state.leftover.length) {
+    const remainingInLeftover = state.leftover.length - state.leftoverOffset;
+    if (remainingInLeftover <= chunkSize) {
+      parts.push(state.leftover.subarray(state.leftoverOffset));
+      collected += remainingInLeftover;
+      state.leftover = null;
+      state.leftoverOffset = 0;
+    } else {
+      parts.push(state.leftover.subarray(state.leftoverOffset, state.leftoverOffset + chunkSize));
+      state.leftoverOffset += chunkSize;
+      collected += chunkSize;
+      return parts[0];
+    }
+  }
+
+  while (collected < chunkSize && !state.done) {
+    const { done, value } = await state.reader.read();
+    if (done) {
+      state.done = true;
+      break;
+    }
+    if (!value || value.length === 0) continue;
+
+    const needed = chunkSize - collected;
+    if (value.length <= needed) {
+      parts.push(value);
+      collected += value.length;
+    } else {
+      parts.push(value.subarray(0, needed));
+      state.leftover = value;
+      state.leftoverOffset = needed;
+      collected += needed;
+      break;
+    }
+  }
+
+  if (parts.length === 0) {
+    return null;
+  }
+
+  if (parts.length === 1) {
+    return parts[0];
+  }
+
+  const combined = new Uint8Array(collected);
+  let pos = 0;
+  for (const part of parts) {
+    combined.set(part, pos);
+    pos += part.length;
+  }
+  return combined;
+}
+
+/**
+ * Uploads a single chunk with up to 3 attempts and exponential backoff (1s, 2s, 4s).
+ */
+export async function retryChunkUpload(
+  serverBaseUrl: string,
+  token: string,
+  deviceId: string,
+  osType: DeviceOS,
+  sessionId: string,
+  chunkIndex: number,
+  chunkBuffer: ArrayBuffer,
+  chunkSha256: string,
+  maxAttempts: number = 3
+): Promise<void> {
+  let attempt = 0;
+  let lastError: Error | null = null;
+
+  while (attempt < maxAttempts) {
+    try {
+      const chunkRes = await fetch(`${serverBaseUrl}/api/v1/upload/chunk/${sessionId}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/octet-stream',
+          'X-App-Version': APP_VERSION,
+          'X-Device-OS': osType,
+          'X-Device-ID': deviceId,
+          'X-Chunk-Index': String(chunkIndex),
+          'X-Chunk-SHA256': chunkSha256,
+        },
+        body: chunkBuffer,
+      });
+
+      if (!chunkRes.ok) {
+        throw new Error(`Chunk ${chunkIndex} upload failed with HTTP ${chunkRes.status}`);
+      }
+
+      return;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      attempt++;
+      if (attempt < maxAttempts) {
+        const backoffMs = 1000 * Math.pow(2, attempt - 1);
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+      }
+    }
+  }
+
+  throw lastError ?? new Error(`Chunk ${chunkIndex} failed after ${maxAttempts} attempts`);
+}
+
 /**
  * Uploads an asset in 8 MB chunks with resumption support.
+ * Uses a ReadableStreamDefaultReader to stream 8 MB slices, keeping peak JS memory <= 8 MB.
  */
 export async function uploadAssetInChunks(
   serverBaseUrl: string,
@@ -134,14 +257,13 @@ export async function uploadAssetInChunks(
   }
 
   const file = new File(asset.local_uri);
-  const fileBuffer = await file.arrayBuffer();
-  const totalSizeBytes = fileBuffer.byteLength;
+  const totalSizeBytes = asset.file_size_bytes || (file as any).size || 0;
 
   // Check if an interrupted session exists for this asset
   let activeSession = await getActiveUploadSession(asset.device_asset_id);
   let sessionId = activeSession?.upload_session_id;
   let chunkSize = activeSession?.chunk_size_bytes || DEFAULT_CHUNK_SIZE;
-  let totalChunks = activeSession?.total_chunks || Math.ceil(totalSizeBytes / chunkSize);
+  let totalChunks = activeSession?.total_chunks || (totalSizeBytes > 0 ? Math.ceil(totalSizeBytes / chunkSize) : 1);
   let lastCompleted = activeSession?.last_completed_chunk ?? -1;
 
   if (!activeSession) {
@@ -191,46 +313,66 @@ export async function uploadAssetInChunks(
     });
   }
 
-  // Stream each chunk sequentially
-  for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
-    if (chunkIndex <= lastCompleted) {
-      // Chunk already verified on server: skip (instant resumption)
-      continue;
+  // Stream each chunk sequentially with memory-safe reader
+  const stream = typeof file.readableStream === 'function' ? file.readableStream() : file.stream();
+  const reader = stream.getReader();
+  const streamState: StreamChunkBuffer = {
+    reader,
+    leftover: null,
+    leftoverOffset: 0,
+    done: false,
+  };
+
+  try {
+    let chunkIndex = 0;
+    while (true) {
+      const chunkSlice = await readChunkFromStream(streamState, chunkSize);
+      if (!chunkSlice) {
+        break;
+      }
+
+      if (chunkIndex <= lastCompleted) {
+        // Chunk already verified on server: skip (instant resumption)
+        chunkIndex++;
+        continue;
+      }
+
+      const chunkBuffer = (chunkSlice.buffer.slice(
+        chunkSlice.byteOffset,
+        chunkSlice.byteOffset + chunkSlice.byteLength
+      )) as ArrayBuffer;
+
+      const chunkHashBuffer = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, chunkBuffer);
+      const chunkSha256 = bufferToHex(chunkHashBuffer);
+      const chunkStartTime = Date.now();
+
+      await retryChunkUpload(
+        serverBaseUrl,
+        token,
+        deviceId,
+        osType,
+        sessionId!,
+        chunkIndex,
+        chunkBuffer,
+        chunkSha256
+      );
+
+      const chunkDurationSec = Math.max(0.01, (Date.now() - chunkStartTime) / 1000);
+      const chunkMB = chunkSlice.byteLength / (1024 * 1024);
+      const speedMBps = chunkMB / chunkDurationSec;
+
+      await updateLastCompletedChunk(sessionId!, chunkIndex);
+      if (onChunkUploaded) {
+        onChunkUploaded(chunkSlice.byteLength, speedMBps);
+      }
+
+      chunkIndex++;
     }
-
-    const start = chunkIndex * chunkSize;
-    const end = Math.min(start + chunkSize, totalSizeBytes);
-    const chunkSlice = fileBuffer.slice(start, end);
-    const chunkHashBuffer = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, chunkSlice);
-    const chunkSha256 = bufferToHex(chunkHashBuffer);
-
-    const chunkStartTime = Date.now();
-
-    const chunkRes = await fetch(`${serverBaseUrl}/api/v1/upload/chunk/${sessionId}`, {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/octet-stream',
-        'X-App-Version': APP_VERSION,
-        'X-Device-OS': osType,
-        'X-Device-ID': deviceId,
-        'X-Chunk-Index': String(chunkIndex),
-        'X-Chunk-SHA256': chunkSha256,
-      },
-      body: chunkSlice,
-    });
-
-    if (!chunkRes.ok) {
-      throw new Error(`Chunk ${chunkIndex} upload failed with HTTP ${chunkRes.status}`);
-    }
-
-    const chunkDurationSec = Math.max(0.01, (Date.now() - chunkStartTime) / 1000);
-    const chunkMB = chunkSlice.byteLength / (1024 * 1024);
-    const speedMBps = chunkMB / chunkDurationSec;
-
-    await updateLastCompletedChunk(sessionId!, chunkIndex);
-    if (onChunkUploaded) {
-      onChunkUploaded(chunkSlice.byteLength, speedMBps);
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore
     }
   }
 

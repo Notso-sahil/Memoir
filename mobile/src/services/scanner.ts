@@ -7,6 +7,7 @@
  */
 
 import * as MediaLibrary from 'expo-media-library/legacy';
+import { getClientDatabase } from '../db/client_db';
 import {
   countAssetsByState,
   getAlbumRule,
@@ -87,6 +88,7 @@ export async function runIncrementalMediaScan(onProgress?: ScanProgressCallback)
   let newDiscovered = 0;
 
   const pageSize = 100;
+  const db = await getClientDatabase();
 
   while (hasNextPage) {
     const pagedAssets = await MediaLibrary.getAssetsAsync({
@@ -99,72 +101,74 @@ export async function runIncrementalMediaScan(onProgress?: ScanProgressCallback)
     const assets = pagedAssets.assets;
     totalScanned += assets.length;
 
-    for (let i = 0; i < assets.length; i++) {
-      const asset = assets[i];
-      if (onProgress) {
-        onProgress(totalScanned - assets.length + i + 1, pagedAssets.totalCount, asset.filename);
-      }
+    await db.withTransactionAsync(async () => {
+      for (let i = 0; i < assets.length; i++) {
+        const asset = assets[i];
+        if (onProgress) {
+          onProgress(totalScanned - assets.length + i + 1, pagedAssets.totalCount, asset.filename);
+        }
 
-      // Check if asset already exists in local SQLite ledger
-      const existing = await getAssetById(asset.id);
+        // Check if asset already exists in local SQLite ledger
+        const existing = await getAssetById(asset.id);
 
-      // Fast check: if existing and modification time has not changed, skip re-evaluating
-      const quickSig = `${asset.modificationTime}_${asset.duration || 0}_${asset.filename}`;
-      if (existing && existing.quick_signature === quickSig) {
-        // Unchanged asset
-        continue;
-      }
+        // Fast check: if existing and modification time has not changed, skip re-evaluating
+        const quickSig = `${asset.modificationTime}_${asset.duration || 0}_${asset.filename}`;
+        if (existing && existing.quick_signature === quickSig) {
+          // Unchanged asset
+          continue;
+        }
 
-      if (!existing) {
-        newDiscovered++;
-      }
+        if (!existing) {
+          newDiscovered++;
+        }
 
-      // Determine Media Type
-      const mediaType: MediaType =
-        asset.mediaType === MediaLibrary.MediaType.video ? 'VIDEO' : 'PHOTO';
+        // Determine Media Type
+        const mediaType: MediaType =
+          asset.mediaType === MediaLibrary.MediaType.video ? 'VIDEO' : 'PHOTO';
 
-      // Determine initial sync state
-      let syncState: SyncState = 'PENDING_SYNC';
+        // Determine initial sync state
+        let syncState: SyncState = 'PENDING_SYNC';
 
-      if (existing) {
-        // CRITICAL INVARIANT: NEVER mutate or reset SYNCED_BOTH or ARCHIVED_SERVER_ONLY
-        if (existing.sync_state === 'SYNCED_BOTH' || existing.sync_state === 'ARCHIVED_SERVER_ONLY') {
-          syncState = existing.sync_state;
-        } else if (existing.manual_override === 'FORCE_INCLUDE') {
-          syncState = 'PENDING_SYNC';
-        } else if (existing.manual_override === 'FORCE_EXCLUDE') {
-          syncState = 'EXCLUDED_LOCAL';
+        if (existing) {
+          // CRITICAL INVARIANT: NEVER mutate or reset SYNCED_BOTH or ARCHIVED_SERVER_ONLY
+          if (existing.sync_state === 'SYNCED_BOTH' || existing.sync_state === 'ARCHIVED_SERVER_ONLY') {
+            syncState = existing.sync_state;
+          } else if (existing.manual_override === 'FORCE_INCLUDE') {
+            syncState = 'PENDING_SYNC';
+          } else if (existing.manual_override === 'FORCE_EXCLUDE') {
+            syncState = 'EXCLUDED_LOCAL';
+          } else {
+            // Check album inclusion
+            const isAlbumIncluded = albumInclusionMap.get(asset.albumId ?? '') ?? false;
+            syncState = isAlbumIncluded ? 'PENDING_SYNC' : 'EXCLUDED_LOCAL';
+          }
         } else {
-          // Check album inclusion
+          // Brand new asset: evaluate parent album rule
           const isAlbumIncluded = albumInclusionMap.get(asset.albumId ?? '') ?? false;
           syncState = isAlbumIncluded ? 'PENDING_SYNC' : 'EXCLUDED_LOCAL';
         }
-      } else {
-        // Brand new asset: evaluate parent album rule
-        const isAlbumIncluded = albumInclusionMap.get(asset.albumId ?? '') ?? false;
-        syncState = isAlbumIncluded ? 'PENDING_SYNC' : 'EXCLUDED_LOCAL';
+
+        const ledgerEntry: LocalAssetLedgerRow = {
+          device_asset_id: asset.id,
+          sha256_hash: existing?.sha256_hash ?? null,
+          quick_signature: quickSig,
+          album_id: asset.albumId ?? 'default',
+          media_type: mediaType,
+          filename: asset.filename,
+          file_size_bytes: 0, // Computed lazily with file system during hash phase
+          captured_at: asset.creationTime,
+          duration_seconds: asset.duration || 0.0,
+          sync_state: syncState,
+          manual_override: existing?.manual_override ?? 'NONE',
+          server_asset_id: existing?.server_asset_id ?? null,
+          thumbhash: existing?.thumbhash ?? null,
+          local_uri: asset.uri,
+          updated_at: Date.now(),
+        };
+
+        await upsertDiscoveredAsset(ledgerEntry);
       }
-
-      const ledgerEntry: LocalAssetLedgerRow = {
-        device_asset_id: asset.id,
-        sha256_hash: existing?.sha256_hash ?? null,
-        quick_signature: quickSig,
-        album_id: asset.albumId ?? 'default',
-        media_type: mediaType,
-        filename: asset.filename,
-        file_size_bytes: 0, // Computed lazily with file system during hash phase
-        captured_at: asset.creationTime,
-        duration_seconds: asset.duration || 0.0,
-        sync_state: syncState,
-        manual_override: existing?.manual_override ?? 'NONE',
-        server_asset_id: existing?.server_asset_id ?? null,
-        thumbhash: existing?.thumbhash ?? null,
-        local_uri: asset.uri,
-        updated_at: Date.now(),
-      };
-
-      await upsertDiscoveredAsset(ledgerEntry);
-    }
+    });
 
     hasNextPage = pagedAssets.hasNextPage;
     cursor = pagedAssets.endCursor;

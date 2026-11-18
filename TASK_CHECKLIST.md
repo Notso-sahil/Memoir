@@ -166,7 +166,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes with $0$ errors; APK installer logic trace confirms `content://` URI path.
   * **Git Checkpoint:** `git commit -m "fix(step-5.1): cleartext http, apk content-uri, file_size_bytes ledger bug"` + `git tag step-5.1`
 
-- [ ] **Step 5.2: Memory Safety & Performance — OOM Streaming, Batch Scanner, Async iter_bytes, Chunk Retry**
+- [x] **Step 5.2: Memory Safety & Performance — OOM Streaming, Batch Scanner, Async iter_bytes, Chunk Retry**
   * **Files:** `mobile/src/services/sync_engine.ts`, `mobile/src/services/scanner.ts`, `backend/app/routers/media.py`
   * **Action:**
     1. `sync_engine.ts` (OOM fix): Replace `file.arrayBuffer()` (loads entire video into JS heap) with a `ReadableStreamDefaultReader` loop that reads and hashes exactly one $8\text{ MB}$ slice at a time — keeping peak memory usage $\le 8\text{ MB}$ per asset regardless of video size.
