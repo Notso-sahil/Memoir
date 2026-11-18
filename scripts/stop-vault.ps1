@@ -86,6 +86,8 @@ if ($ssdRoot) {
                 Write-Host "  [OK] Stopped FastAPI backend (PID: $($pids.fastapi_pid))" -ForegroundColor Green
             }
             if ($pids.expo_pid) {
+                # Terminate cmd.exe and child node processes cleanly via taskkill /T /F
+                & taskkill /PID $pids.expo_pid /T /F 2>$null | Out-Null
                 Stop-Process -Id $pids.expo_pid -Force -ErrorAction SilentlyContinue
                 Write-Host "  [OK] Stopped Expo bundler (PID: $($pids.expo_pid))" -ForegroundColor Green
             }
@@ -94,6 +96,24 @@ if ($ssdRoot) {
         } finally {
             Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
         }
+    }
+}
+
+# Port check fallback: cleanly terminate any orphaned server processes on ports 8443 or 8082
+$orphanedFastApi = (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).OwningProcess | Select-Object -Unique
+if ($orphanedFastApi) {
+    foreach ($p in $orphanedFastApi) {
+        Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+        Write-Host "  [OK] Terminated orphaned process on port ${Port} (PID: $p)" -ForegroundColor Green
+    }
+}
+
+$orphanedExpo = (Get-NetTCPConnection -LocalPort 8082 -State Listen -ErrorAction SilentlyContinue).OwningProcess | Select-Object -Unique
+if ($orphanedExpo) {
+    foreach ($p in $orphanedExpo) {
+        & taskkill /PID $p /T /F 2>$null | Out-Null
+        Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+        Write-Host "  [OK] Terminated orphaned process on port 8082 (PID: $p)" -ForegroundColor Green
     }
 }
 

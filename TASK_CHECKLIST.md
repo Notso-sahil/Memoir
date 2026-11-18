@@ -350,7 +350,7 @@
   * **Verification Gate:** PowerShell AST check; dry-run validation confirming command structure.
   * **Git Checkpoint:** `git commit -m "feat(step-8.1): host launcher hardening, firewall internet scoping, and windows expo process launch"` + `git tag step-8.1`
 
-- [ ] **Step 8.2: Graceful Process Tree Teardown & Port Fallback**
+- [x] **Step 8.2: Graceful Process Tree Teardown & Port Fallback**
   * **Files:** `scripts/stop-vault.ps1`
   * **Action:**
     1. Terminate Expo process tree using `taskkill /PID $pids.expo_pid /T /F` so `node.exe` is killed alongside `cmd.exe`.
