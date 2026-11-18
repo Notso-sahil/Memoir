@@ -65,13 +65,21 @@ Write-Host "  [OK] Memoir SSD detected and verified at: $ssdRoot" -ForegroundCol
 # 2. Resolve Python & Environment Binaries
 Write-Host "`n[2/4] Verifying Host Binaries & Environment..." -ForegroundColor Cyan
 
-$pythonCmd = Get-Command python -ErrorAction SilentlyContinue
-if (-not $pythonCmd) {
-    Write-Error "[ERROR] Python 3.12+ was not found on your system PATH."
-    exit 1
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$venvPython = Join-Path $repoRoot "backend\.venv\Scripts\python.exe"
+
+if (Test-Path $venvPython) {
+    $pythonExe = $venvPython
+    Write-Host "  [OK] Using Memoir virtual environment Python: $pythonExe" -ForegroundColor Green
+} else {
+    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $pythonCmd) {
+        Write-Error "[ERROR] Python 3.12+ was not found on your system PATH or in backend\.venv."
+        exit 1
+    }
+    $pythonExe = $pythonCmd.Source
+    Write-Host "  [WARN] Memoir venv not found; falling back to system Python: $pythonExe" -ForegroundColor Yellow
 }
-$pythonExe = $pythonCmd.Source
-Write-Host "  [OK] Python executable: $pythonExe" -ForegroundColor Green
 
 # 3. Configure Windows Defender Firewall Outbound WAN Block
 Write-Host "`n[3/4] Configuring Outbound Firewall Isolation..." -ForegroundColor Cyan
@@ -141,6 +149,27 @@ if (Test-Path (Join-Path $backendDir "app\main.py")) {
 
     $pids["fastapi_pid"] = $fastapiProcess.Id
     Write-Host "  [OK] FastAPI running (PID: $($fastapiProcess.Id))" -ForegroundColor Green
+
+    # Automated Health-Check Handshake
+    Write-Host "  Verifying FastAPI backend health..." -ForegroundColor DarkGray
+    $healthy = $false
+    for ($i = 1; $i -le 5; $i++) {
+        Start-Sleep -Seconds 1
+        try {
+            $pingRes = Invoke-RestMethod -Uri "http://127.0.0.1:${Port}/api/v1/system/ping" -TimeoutSec 2 -ErrorAction Stop
+            if ($pingRes.status -eq "ONLINE") {
+                $healthy = $true
+                break
+            }
+        } catch {
+            # Waiting for uvicorn to bind
+        }
+    }
+    if ($healthy) {
+        Write-Host "  [OK] FastAPI health check verified (status: ONLINE)" -ForegroundColor Green
+    } else {
+        Write-Warning "  [WARN] FastAPI did not respond to ping within 5 seconds. Check console logs if server fails to accept connections."
+    }
 } else {
     Write-Warning "  Backend scaffold not yet present at backend/app/main.py (Phase 2)."
 }
