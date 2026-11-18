@@ -46,7 +46,7 @@ def load_server_identity(ssd_root: Path) -> dict:
     identity_file = ssd_root / "config" / "server_identity.json"
     if identity_file.exists():
         try:
-            with open(identity_file, "r", encoding="utf-8") as f:
+            with open(identity_file, "r", encoding="utf-8-sig") as f:
                 return json.load(f)
         except (OSError, json.JSONDecodeError) as exc:
             logger.warning("Failed to load server_identity.json, using defaults: %s", exc)

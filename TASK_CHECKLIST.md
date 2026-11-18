@@ -358,7 +358,7 @@
   * **Verification Gate:** PowerShell AST check; simulated process cleanup check.
   * **Git Checkpoint:** `git commit -m "feat(step-8.2): process tree teardown and port fallback in stop-vault.ps1"` + `git tag step-8.2`
 
-- [ ] **Step 8.3: UTF-8-SIG Character Encoding Hardening in Backend**
+- [x] **Step 8.3: UTF-8-SIG Character Encoding Hardening in Backend**
   * **Files:** `backend/app/config.py`, `backend/app/routers/system.py`, `backend/app/workers/geo_resolver.py`, `backend/app/routers/sync.py`
   * **Action:** Change file readers from `encoding="utf-8"` to `encoding="utf-8-sig"` to prevent `JSONDecodeError` and corrupt column names when loading files written with a Windows PowerShell UTF-8 BOM.
   * **Verification Gate:** `python -m compileall backend/app`; `ruff check backend/`; unit test verifying JSON/CSV parsing with UTF-8 BOM.

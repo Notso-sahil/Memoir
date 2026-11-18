@@ -148,7 +148,7 @@ async def get_ledger_backup(
         )
 
     try:
-        async with aiofiles.open(backup_file, "r", encoding="utf-8") as f:
+        async with aiofiles.open(backup_file, "r", encoding="utf-8-sig") as f:
             content = await f.read()
         data = json.loads(content)
         return LedgerBackupPayload(**data)

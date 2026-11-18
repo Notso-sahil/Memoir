@@ -55,7 +55,7 @@ async def get_version() -> SystemVersionResponse:
 
     if manifest_file.exists():
         try:
-            async with aiofiles.open(manifest_file, "r", encoding="utf-8") as f:
+            async with aiofiles.open(manifest_file, "r", encoding="utf-8-sig") as f:
                 content = await f.read()
             data = json.loads(content)
             return SystemVersionResponse(**data)

@@ -26,7 +26,7 @@ def _load_geonames(csv_path: Path) -> list[dict[str, Any]]:
         return _geonames_cache
 
     try:
-        with open(csv_path, "r", encoding="utf-8") as f:
+        with open(csv_path, "r", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 try:
