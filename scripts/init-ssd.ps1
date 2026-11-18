@@ -178,8 +178,8 @@ if ((-not (Test-Path $keystoreFile)) -or $Force) {
 $versionFile = Join-Path $ssdRoot "releases\version.json"
 if (-not (Test-Path $versionFile)) {
     $initialVersion = @{
-        "latest_apk_version"   = "1.0.0"
-        "min_required_version" = "1.0.0"
+        "latest_apk_version"   = "2.1.0"
+        "min_required_version" = "2.1.0"
         "force_update"         = $false
         "apk_available"        = $false
         "apk_sha256"           = ""

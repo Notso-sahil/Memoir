@@ -69,32 +69,39 @@ if (Test-Path $venvPython) {
     $pythonExe = $pythonCmd.Source
 }
 
-# 3. Call backend seed_user via Python
+# 3. Call backend seed_user via Python with safe sys.argv argument passing
 $cleanUser = $Username.Trim().ToLower()
 $quotaBytes = [int64]$StorageQuotaGB * 1024 * 1024 * 1024
 
-$pyCode = @"
+$pyCode = @'
 import sys
 from pathlib import Path
-sys.path.insert(0, r'$repoRoot\backend')
+
+repo_backend = sys.argv[1]
+username = sys.argv[2]
+password = sys.argv[3]
+display_name = sys.argv[4]
+quota_bytes = int(sys.argv[5])
+
+sys.path.insert(0, repo_backend)
 from app.auth import seed_user
 from app.config import get_settings
 
 settings = get_settings()
 uid = seed_user(
-    username='$cleanUser',
-    password='$Password',
-    display_name='$DisplayName',
-    storage_quota_bytes=$quotaBytes
+    username=username,
+    password=password,
+    display_name=display_name,
+    storage_quota_bytes=quota_bytes
 )
 
 # Ensure storage directory exists
-storage_dir = settings.STORAGE_DIR / '$cleanUser'
+storage_dir = settings.STORAGE_DIR / username
 storage_dir.mkdir(parents=True, exist_ok=True)
 print(f'SUCCESS:{uid}')
-"@
+'@
 
-$result = & $pythonExe -c $pyCode
+$result = & $pythonExe -c $pyCode (Join-Path $repoRoot "backend") $cleanUser $Password $DisplayName $quotaBytes
 if ($LASTEXITCODE -ne 0 -or -not ($result -match "SUCCESS:(.+)")) {
     Write-Error "[ERROR] Failed to provision family member account: $result"
     exit 1

@@ -364,7 +364,7 @@
   * **Verification Gate:** `python -m compileall backend/app`; `ruff check backend/`; unit test verifying JSON/CSV parsing with UTF-8 BOM.
   * **Git Checkpoint:** `git commit -m "fix(step-8.3): utf-8-sig character encoding hardening across backend readers"` + `git tag step-8.3`
 
-- [ ] **Step 8.4: CLI Parameter Escaping & Initial Version Alignment**
+- [x] **Step 8.4: CLI Parameter Escaping & Initial Version Alignment**
   * **Files:** `scripts/add-family-member.ps1`, `scripts/init-ssd.ps1`
   * **Action:**
     1. Pass arguments via `sys.argv` to `python.exe -c` in `add-family-member.ps1` to prevent code injection or syntax errors when passwords or display names contain quotes, apostrophes, or backslashes.
