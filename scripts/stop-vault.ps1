@@ -127,18 +127,20 @@ if ($orphanedExpo) {
     }
 }
 
-# 4. Remove Temporary Windows Defender Firewall Rule
-Write-Host "`n[4/5] Removing Temporary WAN Firewall Isolation Rule..." -ForegroundColor Cyan
+# 4. Remove Temporary Windows Defender Firewall Rules
+Write-Host "`n[4/5] Removing Temporary Firewall Isolation Rules..." -ForegroundColor Cyan
 
-$firewallRuleName = "Block-MemoirServerWAN"
+$outboundRuleName = "Block-MemoirServerWAN"
+$inboundRuleName = "Allow-MemoirVaultInboundLAN"
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 if ($isAdmin) {
     try {
-        Remove-NetFirewallRule -DisplayName $firewallRuleName -ErrorAction SilentlyContinue | Out-Null
-        Write-Host "  [OK] Firewall rule '$firewallRuleName' cleanly removed." -ForegroundColor Green
+        Remove-NetFirewallRule -DisplayName $outboundRuleName -ErrorAction SilentlyContinue | Out-Null
+        Remove-NetFirewallRule -DisplayName $inboundRuleName -ErrorAction SilentlyContinue | Out-Null
+        Write-Host "  [OK] Firewall rules ('$outboundRuleName', '$inboundRuleName') cleanly removed." -ForegroundColor Green
     } catch {
-        Write-Warning "  Failed to remove firewall rule: $_"
+        Write-Warning "  Failed to remove firewall rules: $_"
     }
 } else {
     Write-Host "  [INFO] Not running as Admin; firewall rule cleanup skipped." -ForegroundColor DarkGray

@@ -467,4 +467,35 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.3 — interactive expo metro window and resilient process probes"` + `git tag v2.1.3`
 
+---
+
+## PHASE 11: Inbound Wi-Fi Firewall Rules & Mobile Connectivity (v2.1.4)
+
+- [x] **Step 11.1: Add Inbound LAN Firewall Allow Rule in `scripts/start-vault.ps1`**
+  * **Files:** `scripts/start-vault.ps1`
+  * **Action:**
+    1. Create `Allow-MemoirVaultInboundLAN` rule for `-Direction Inbound -Protocol TCP -LocalPort $Port, $ExpoPort -Action Allow -Profile Any`.
+    2. Add clear terminal instructions advising users to scan the QR code via Expo Go rather than pressing the `a` key (which triggers `adb`).
+  * **Verification Gate:** PowerShell AST check; `start-vault.ps1 -DryRun` confirms inbound rule.
+  * **Git Checkpoint:** `git commit -m "feat(step-11.1): add inbound lan firewall allow rule in start-vault.ps1"` + `git tag step-11.1`
+
+- [x] **Step 11.2: Add Inbound Firewall Rule Cleanup in `scripts/stop-vault.ps1`**
+  * **Files:** `scripts/stop-vault.ps1`
+  * **Action:** Cleanly remove `Allow-MemoirVaultInboundLAN` during shutdown.
+  * **Verification Gate:** PowerShell AST check; `stop-vault.ps1 -DryRun` confirms cleanup.
+  * **Git Checkpoint:** `git commit -m "feat(step-11.2): add inbound firewall rule cleanup in stop-vault.ps1"` + `git tag step-11.2`
+
+- [x] **Step 11.3: Full-System Verification & v2.1.4 Release Tag**
+  * **Action:**
+    1. `pytest backend/tests/ -v` — all 15 tests pass.
+    2. `npx tsc --noEmit` — 0 errors.
+    3. `ruff check backend/` — all checks pass.
+    4. `python -m compileall backend/app` — OK.
+    5. PowerShell AST check on all `scripts/*.ps1`.
+    6. `git status` — working tree 100% clean.
+    7. Push all branches and tags to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.4 — inbound lan firewall allow rules and mobile connectivity"` + `git tag v2.1.4`
+
+
 

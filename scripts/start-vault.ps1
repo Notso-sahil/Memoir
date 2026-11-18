@@ -81,23 +81,22 @@ if (Test-Path $venvPython) {
     Write-Host "  [WARN] Memoir venv not found; falling back to system Python: $pythonExe" -ForegroundColor Yellow
 }
 
-# 3. Configure Windows Defender Firewall Outbound WAN Block
-Write-Host "`n[3/4] Configuring Outbound Firewall Isolation..." -ForegroundColor Cyan
+# 3. Configure Windows Defender Firewall (Outbound WAN Block + Inbound LAN Allow)
+Write-Host "`n[3/4] Configuring Firewall Rules (Outbound WAN Block + Inbound LAN Access)..." -ForegroundColor Cyan
 
-$firewallRuleName = "Block-MemoirServerWAN"
+$outboundRuleName = "Block-MemoirServerWAN"
+$inboundRuleName = "Allow-MemoirVaultInboundLAN"
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 if ($SkipFirewall) {
     Write-Host "  [SKIP] Firewall configuration skipped (-SkipFirewall flag active)." -ForegroundColor Yellow
 } elseif (-not $isAdmin) {
-    Write-Warning "  [WARN] Terminal is not running as Administrator. Outbound WAN firewall rule cannot be modified without elevation. Run as Admin for 100% hardware firewall isolation."
+    Write-Warning "  [WARN] Terminal is not running as Administrator. Firewall rules cannot be modified without elevation. Run as Admin to ensure LAN connectivity and 100% hardware firewall isolation."
 } else {
     try {
-        # Remove any stale previous rule
-        Remove-NetFirewallRule -DisplayName $firewallRuleName -ErrorAction SilentlyContinue | Out-Null
-
-        # Block all outbound internet traffic from python.exe (scoped to Internet only)
-        New-NetFirewallRule -DisplayName $firewallRuleName `
+        # 1. Outbound WAN Block: Blocks Python from contacting external WAN
+        Remove-NetFirewallRule -DisplayName $outboundRuleName -ErrorAction SilentlyContinue | Out-Null
+        New-NetFirewallRule -DisplayName $outboundRuleName `
             -Direction Outbound `
             -Program $pythonExe `
             -RemoteAddress "Internet" `
@@ -105,7 +104,20 @@ if ($SkipFirewall) {
             -Description "Memoir zero-cloud enforcement: blocks Python from contacting external WAN." `
             -ErrorAction Stop | Out-Null
 
-        Write-Host "  [OK] Windows Defender Firewall rule active: $firewallRuleName (Outbound WAN blocked for Python)" -ForegroundColor Green
+        Write-Host "  [OK] Outbound WAN blocked for Python: $outboundRuleName" -ForegroundColor Green
+
+        # 2. Inbound LAN Allow: Allows mobile phones on local Wi-Fi to reach FastAPI (8443) and Metro (8082)
+        Remove-NetFirewallRule -DisplayName $inboundRuleName -ErrorAction SilentlyContinue | Out-Null
+        New-NetFirewallRule -DisplayName $inboundRuleName `
+            -Direction Inbound `
+            -Protocol TCP `
+            -LocalPort $Port, $ExpoPort `
+            -Action Allow `
+            -Profile Any `
+            -Description "Allows mobile phones on local Wi-Fi to reach Memoir FastAPI and Metro bundler." `
+            -ErrorAction Stop | Out-Null
+
+        Write-Host "  [OK] Inbound LAN traffic allowed: $inboundRuleName (Ports $Port, $ExpoPort open to Wi-Fi)" -ForegroundColor Green
     } catch {
         Write-Warning "  [WARN] Failed to configure firewall rule: $_"
     }
@@ -279,4 +291,6 @@ if (-not $SkipExpo) {
 # Save final PID state for stop-vault.ps1
 $pids | ConvertTo-Json | Set-Content -Path $pidFile -Encoding UTF8
 Write-Host "`n[ONLINE] Memoir server running. Plugged in at: $ssdRoot" -ForegroundColor Green
+Write-Host "  - Scan the QR code shown in 'Memoir Mobile - Expo Metro Bundler' using Expo Go on your phone." -ForegroundColor Cyan
+Write-Host "  - (Note: Do NOT press 'a' in the Metro window; that is only for USB debugging via ADB)." -ForegroundColor DarkGray
 Write-Host "To safely shutdown and unplug, run: .\scripts\stop-vault.ps1" -ForegroundColor Yellow
