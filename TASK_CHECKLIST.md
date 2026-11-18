@@ -372,7 +372,7 @@
   * **Verification Gate:** PowerShell AST check on both scripts; test execution with special character password.
   * **Git Checkpoint:** `git commit -m "fix(step-8.4): sys.argv parameter escaping in add-family-member.ps1 and version alignment in init-ssd.ps1"` + `git tag step-8.4`
 
-- [ ] **Step 8.5: Full-System Verification & v2.1.1 Release Tag**
+- [x] **Step 8.5: Full-System Verification & v2.1.1 Release Tag**
   * **Action:**
     1. `pytest backend/tests/ -v` — all tests pass.
     2. `npx tsc --noEmit` — 0 errors.
