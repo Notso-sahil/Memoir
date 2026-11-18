@@ -147,3 +147,137 @@
   * **Action:** Run complete backend `pytest` suite, mobile `tsc --noEmit` check, and PowerShell AST checks across all scripts. Ensure working tree is $100\%$ clean and push all branches and tags to `origin` and `ssd-backup`.
   * **Verification Gate:** Zero errors across all backend tests, TypeScript checks, and PowerShell scripts.
   * **Git Checkpoint:** `git commit -m "chore(release): complete memoir v1.0.0 verification"` + `git tag v1.0.0`
+
+---
+
+## PHASE 5: Bug-Fix Sweep (v1.0.0 → v1.1.0)
+
+> Fixes 12 identified runtime, memory, performance, and UX flaws discovered after the v1.0.0 release audit. No new features — only correctness and reliability improvements.
+
+---
+
+- [ ] **Step 5.1: Critical Runtime Fixes — Cleartext HTTP, APK URI, File-Size Ledger Bug**
+  * **Files:** `mobile/app.json`, `mobile/src/services/apk_updater.ts`, `mobile/src/db/ledger_queries.ts`, `mobile/src/services/sync_engine.ts`
+  * **Action:**
+    1. `app.json`: Add `"usesCleartextTraffic": true` under `android` and `"NSAppTransportSecurity": {"NSAllowsArbitraryLoads": true}` under `ios.infoPlist` so the app can reach the FastAPI server during LAN discovery.
+    2. `apk_updater.ts`: Import `getContentUriAsync` from `expo-file-system/legacy`; convert the downloaded `.apk` `file://` URI to a `content://` URI before passing to `IntentLauncher` (fixes `FileUriExposedException` on Android 7+).
+    3. `ledger_queries.ts`: Update `updateAssetSha256()` signature to also accept and persist `fileSizeBytes: number`.
+    4. `sync_engine.ts`: Update all call sites of `updateAssetSha256()` to pass the measured byte count after hashing.
+  * **Verification Gate:** `npx tsc --noEmit` passes with $0$ errors; APK installer logic trace confirms `content://` URI path.
+  * **Git Checkpoint:** `git commit -m "fix(step-5.1): cleartext http, apk content-uri, file_size_bytes ledger bug"` + `git tag step-5.1`
+
+- [ ] **Step 5.2: Memory Safety & Performance — OOM Streaming, Batch Scanner, Async iter_bytes, Chunk Retry**
+  * **Files:** `mobile/src/services/sync_engine.ts`, `mobile/src/services/scanner.ts`, `backend/app/routers/media.py`
+  * **Action:**
+    1. `sync_engine.ts` (OOM fix): Replace `file.arrayBuffer()` (loads entire video into JS heap) with a `ReadableStreamDefaultReader` loop that reads and hashes exactly one $8\text{ MB}$ slice at a time — keeping peak memory usage $\le 8\text{ MB}$ per asset regardless of video size.
+    2. `scanner.ts` (batch transactions): Wrap each page of $100$ discovered assets in a single `db.withTransactionAsync()` block, reducing 3,000-photo initial scan from ~3,000 write round-trips to ~30.
+    3. `media.py` (async streaming): Replace the synchronous `iter_bytes()` generator (which blocks the asyncio event loop) with an `async def iter_bytes_async()` using `aiofiles.open()`.
+    4. `sync_engine.ts` (chunk retry): Add a `retryChunkUpload()` helper with 3 attempts and exponential back-off (1 s → 2 s → 4 s); only propagate the error after all 3 attempts fail.
+  * **Verification Gate:** `npx tsc --noEmit` passes; `python -m py_compile backend/app/routers/media.py`; `ruff check backend/` — 0 warnings.
+  * **Git Checkpoint:** `git commit -m "fix(step-5.2): oom chunk streaming, scanner batch tx, async iter_bytes, chunk retry"` + `git tag step-5.2`
+
+- [ ] **Step 5.3: UX & Feature Gaps — Login Screen, Video Playback, GeoNames Data**
+  * **Files:** `mobile/src/screens/LoginScreen.tsx` (new), `mobile/src/screens/MediaViewerModal.tsx`, `mobile/App.tsx`, `backend/app/workers/geo_resolver.py`, `D:\Memoir_SSD\config\geonames_offline.csv`
+  * **Action:**
+    1. `LoginScreen.tsx`: New screen shown on first launch (no stored JWT). Username + password inputs, "Connect to Vault" button calls `POST /api/v1/auth/login`, stores JWT in `expo-secure-store`, navigates to main tabs on success.
+    2. `App.tsx`: On startup, check `expo-secure-store` for a JWT; route to `LoginScreen` if absent, `MainTabs` if present. Removes the hardcoded `sahil` auto-login.
+    3. `MediaViewerModal.tsx`: Install `expo-video`. Detect `asset.media_type === 'VIDEO'` and render `<VideoView>` with native controls and play/pause. Photos continue using `expo-image`.
+    4. `geonames_offline.csv`: Populate with ~2,000 real city rows (India + major world cities) so the geo resolver returns meaningful city names instead of empty strings. No code change required — `geo_resolver.py` already loads this file at startup.
+  * **Verification Gate:** `npx tsc --noEmit` passes; `pytest backend/tests/test_workers.py -v` confirms geo resolver loads city count $> 0$.
+  * **Git Checkpoint:** `git commit -m "fix(step-5.3): login screen, video playback, geonames city data"` + `git tag step-5.3`
+
+- [ ] **Step 5.4: Backend Reliability — ProcessPoolExecutor Graceful Shutdown**
+  * **Files:** `backend/app/workers/__init__.py`, `backend/app/main.py`
+  * **Action:**
+    1. `workers/__init__.py`: Export a `get_process_pool()` singleton that lazily creates and returns a shared `ProcessPoolExecutor`.
+    2. `main.py`: In the FastAPI `lifespan` async context manager's `finally` block, call `get_process_pool().shutdown(wait=False, cancel_futures=True)` so thumbnail/video worker processes are properly reaped when the server stops.
+  * **Verification Gate:** `python -m py_compile backend/app/main.py backend/app/workers/__init__.py`; `ruff check backend/`; `pytest backend/tests/ -v` — all $12$ tests pass.
+  * **Git Checkpoint:** `git commit -m "fix(step-5.4): graceful process pool shutdown on lifespan exit"` + `git tag step-5.4`
+
+---
+
+## PHASE 6: Private Folders + Shared Albums Feature (v2.0.0)
+
+> New multi-user family feature. Each user has a named private folder (storage is immutable after creation). A shared album lets any user expose their photos to all family members — storing the file exactly once in the owner's private folder. Sharing and unsharing are purely database operations; no file is ever moved or duplicated.
+
+**Core Business Rules (Never Violate):**
+1. A photo is stored exactly **once** — always in `storage/<folder_name>/YYYY/MM/<filename>`.
+2. Sharing = insert a `shared_album_items` row. No file move, copy, or rename.
+3. Unsharing = set `is_removed = 1`. The SSD file is completely untouched.
+4. `folder_name` is **immutable** after account creation. `PATCH /users/me` changes `display_name` only.
+5. Private folder view returns only `user_id = current_user.id` assets. Cross-user reads are permitted **only** for active shared items.
+6. `server_protection_lock = 1` invariant is never relaxed — files only move to `.trash` via explicit `confirm_permanent_intent: true`.
+
+---
+
+- [ ] **Step 6.1: Database Schema v2 — `folder_name`, `is_shared`, `shared_album_items`**
+  * **Files:** `backend/app/database.py`, `mobile/src/db/client_db.ts`, `mobile/src/db/ledger_queries.ts`
+  * **Action (server):**
+    1. Bump `TARGET_SCHEMA_VERSION` from `1` → `2`.
+    2. Add Migration V2 SQL using `ALTER TABLE ... ADD COLUMN` (non-destructive):
+       - `users`: `folder_name TEXT NOT NULL DEFAULT ''`
+       - `media_assets`: `is_shared INTEGER NOT NULL DEFAULT 0`, `shared_at TEXT`
+       - New table `shared_album_items (id, media_asset_id FK, shared_by_user_id FK, shared_at, is_removed, removed_at, removed_by_user_id)` with indexes on `(is_removed, shared_at DESC)` and `(media_asset_id)`.
+    3. One-time backfill: `UPDATE users SET folder_name = username WHERE folder_name = ''` so existing user `sahil` gets `folder_name = 'sahil'` matching the existing SSD storage directory.
+  * **Action (client):**
+    - Increment client ledger schema version.
+    - `ALTER TABLE local_asset_ledger ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0`
+    - `ALTER TABLE local_asset_ledger ADD COLUMN shared_album_item_id TEXT`
+  * **Verification Gate:** Migration runs against existing DB without error; `PRAGMA user_version` returns `2`; all $12$ existing backend `pytest` tests still pass.
+  * **Git Checkpoint:** `git commit -m "feat(step-6.1): schema v2 — folder_name, is_shared, shared_album_items table"` + `git tag step-6.1`
+
+- [ ] **Step 6.2: Backend v2 — Users, Shared Album Endpoints & Cross-User Auth**
+  * **Files:** `backend/app/schemas.py`, `backend/app/routers/users.py` (new), `backend/app/routers/shared_album.py` (new), `backend/app/routers/upload.py`, `backend/app/routers/media.py`, `backend/app/main.py`, `backend/tests/test_shared_album.py` (new)
+  * **Action (new schemas):** Add `UserProfileResponse`, `UpdateProfileRequest`, `SharedAlbumItem`, `SharedAlbumResponse`, `ShareAssetResponse`.
+  * **Action (new endpoints):**
+    - `GET  /api/v1/users/me` → `UserProfileResponse` (current user's profile incl. `folder_name`)
+    - `PATCH /api/v1/users/me` → `UserProfileResponse` (updates `display_name` only; never `folder_name`)
+    - `GET  /api/v1/shared-album?cursor=&limit=50` → `SharedAlbumResponse` (all non-removed shared items, ordered by `shared_at DESC`; any authenticated user may call)
+    - `POST /api/v1/media/{asset_id}/share` → `ShareAssetResponse` (owner only; sets `is_shared=1`, inserts `shared_album_items` row; idempotent)
+    - `DELETE /api/v1/shared-album/{shared_item_id}` → `{"removed": true}` (original sharer only; sets `is_removed=1`, `is_shared=0`; never touches SSD file)
+  * **Action (`upload.py`):** Change storage path from `storage/user_{uuid}/...` → `storage/{folder_name}/...`.
+  * **Action (`media.py`):** Allow cross-user reads for `/thumb/{id}` and `/original/{id}` when `asset.is_shared == 1` AND an active (non-removed) `shared_album_items` row exists for the asset.
+  * **Action (`main.py`):** Register `users_router` and `shared_album_router`.
+  * **Verification Gate:** `python -m py_compile` all changed files; `ruff check backend/`; `pytest backend/tests/ -v` — all tests pass including new shared album tests.
+  * **Git Checkpoint:** `git commit -m "feat(step-6.2): users/me profile, shared album endpoints, cross-user media auth"` + `git tag step-6.2`
+
+- [ ] **Step 6.3: Mobile v2 — Shared Album Screen, Private Folder Screen & Share Actions**
+  * **Files:** `mobile/src/screens/SharedAlbumScreen.tsx` (new), `mobile/src/screens/PrivateFolderScreen.tsx` (new), `mobile/src/services/shared_album_api.ts` (new), `mobile/src/screens/MediaViewerModal.tsx`, `mobile/App.tsx`
+  * **Action (`shared_album_api.ts`):** Typed wrappers — `fetchSharedAlbum(cursor?)`, `shareAsset(assetId)`, `unshareItem(sharedItemId)`.
+  * **Action (`SharedAlbumScreen.tsx`):**
+    - `FlashList` of all shared items fetched from `GET /api/v1/shared-album`.
+    - Grouped by sharer with section header e.g. "**Joseph's Photos** (12)".
+    - Tap tile → `MediaViewerModal`. Owner-only long-press → "Remove from Shared Album". Non-owner long-press → "View Details" only.
+  * **Action (`PrivateFolderScreen.tsx`):**
+    - Shows only the authenticated user's own assets from local ledger.
+    - Shared items show a "👥 Shared" pill badge overlay.
+    - Long-press action sheet: **"Share to Shared Album"** (if not shared) | **"Remove from Shared Album"** (if shared) | **"Delete"** (confirm → `POST /api/v1/media/{id}/trash`).
+    - No "Remove from Private Folder" option — private folder is permanent.
+  * **Action (`MediaViewerModal.tsx`):** Add bottom action bar buttons for owner's own asset: **"Share"** (if `is_shared === 0`) and **"Remove from Shared"** (if `is_shared === 1`). Updates local ledger `is_shared` field on success.
+  * **Action (`App.tsx`):** Add a 5th bottom tab **"Shared"** (users icon) → `SharedAlbumScreen`. New tab order: Photos · Albums · Shared · Sync · Vault.
+  * **Verification Gate:** `npx tsc --noEmit` passes with $0$ errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-6.3): shared album screen, private folder screen, share and unshare actions"` + `git tag step-6.3`
+
+- [ ] **Step 6.4: Profile Screen — Display Name Editing & Sign Out**
+  * **Files:** `mobile/src/screens/ProfileScreen.tsx` (new), `mobile/src/services/users_api.ts` (new), `mobile/App.tsx`
+  * **Action (`users_api.ts`):** Typed wrappers — `getMyProfile()` → `UserProfileResponse`, `updateMyProfile(displayName: string)` → `UserProfileResponse`.
+  * **Action (`ProfileScreen.tsx`):**
+    - Avatar initials circle (first letter of `display_name`).
+    - Editable `display_name` text field with inline "Save" button → calls `PATCH /api/v1/users/me`.
+    - Read-only `folder_name` slug with info tooltip: *"Your storage folder name is permanent and cannot be changed."*
+    - Account stats: total photos, total videos, total SSD size used.
+    - **Sign Out** button: clears JWT from `expo-secure-store`, navigates back to `LoginScreen`.
+  * **Action (`App.tsx`):** Profile icon in header → navigates to `ProfileScreen`.
+  * **Verification Gate:** `npx tsc --noEmit` passes with $0$ errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-6.4): profile screen, display name editing, sign out"` + `git tag step-6.4`
+
+- [ ] **Step 6.5: Full-System v2.0.0 End-to-End Verification & Release Tag**
+  * **Action:**
+    1. `pytest backend/tests/ -v` — all tests pass (original $12$ + new shared album tests).
+    2. `npx tsc --noEmit` — $0$ errors.
+    3. PowerShell AST check on all `scripts/*.ps1`.
+    4. `ruff check backend/` + `mypy backend/app` — $0$ warnings or errors.
+    5. `git status` — working tree $100\%$ clean.
+    6. Push all branches and tags to `origin` and `ssd-backup`.
+  * **Verification Gate:** Zero errors across all backend tests, TypeScript checks, and PowerShell scripts.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.0.0 — private folders and shared albums"` + `git tag v2.0.0`
