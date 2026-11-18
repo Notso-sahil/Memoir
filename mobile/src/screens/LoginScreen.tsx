@@ -6,7 +6,7 @@
  */
 
 import * as SecureStore from 'expo-secure-store';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -45,6 +45,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     Platform.OS === 'ios' ? 'Family iPhone' : 'Family Android'
   );
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (initialServerUrl && !serverUrl) {
+      setServerUrl(initialServerUrl);
+    }
+  }, [initialServerUrl, serverUrl]);
 
   const handleLogin = async () => {
     const trimmedUrl = serverUrl.trim().replace(/\/+$/, '');

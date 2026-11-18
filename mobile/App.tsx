@@ -9,6 +9,7 @@
  */
 
 import { StatusBar } from 'expo-status-bar';
+import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import React, { useEffect, useState } from 'react';
 import {
@@ -40,13 +41,15 @@ import { requestMediaPermissions, scanAndSyncAlbumRules } from './src/services/s
 import { getMyProfile } from './src/services/users_api';
 import { LocalAssetLedgerRow, UserProfileResponse } from './src/types/contracts';
 
+const SECURE_STORE_DEVICE_ID_KEY = 'memoir_device_id';
+
 type ActiveTab = 'timeline' | 'shared' | 'private' | 'albums' | 'sync' | 'network';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('timeline');
   const [serverBaseUrl, setServerBaseUrl] = useState<string>('');
   const [token, setToken] = useState<string>('');
-  const [deviceId] = useState<string>('memoir-device-mobile-001');
+  const [deviceId, setDeviceId] = useState<string>('');
   const [userProfile, setUserProfile] = useState<UserProfileResponse | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<LocalAssetLedgerRow | null>(null);
@@ -71,6 +74,16 @@ export default function App() {
 
     async function initializeApp() {
       try {
+        // 0. Ensure unique device UUID in SecureStore
+        let currentDeviceId = await SecureStore.getItemAsync(SECURE_STORE_DEVICE_ID_KEY);
+        if (!currentDeviceId) {
+          currentDeviceId = Crypto.randomUUID();
+          await SecureStore.setItemAsync(SECURE_STORE_DEVICE_ID_KEY, currentDeviceId);
+        }
+        if (isMounted) {
+          setDeviceId(currentDeviceId);
+        }
+
         // 1. Initialize local SQLite ledger
         await getClientDatabase();
 
@@ -110,9 +123,9 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, [deviceId]);
+  }, []);
 
-  if (isInitializing) {
+  if (isInitializing || !deviceId) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
         <StatusBar style="light" />
