@@ -300,39 +300,72 @@ async def complete_upload(
         session["longitude"] or worker_res.get("longitude"),
     )
 
-    server_asset_id = f"m{uuid.uuid4()}"
     now_iso = datetime.now(UTC).isoformat()
 
-    # Insert into media_assets with server_protection_lock = 1 (Immutable Archive)
+    # Insert or update in media_assets with server_protection_lock = 1 (Immutable Archive)
     with get_db_connection() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            """
-            INSERT OR REPLACE INTO media_assets (
-                id, user_id, uploaded_by_device_id, sha256_hash, device_asset_id,
-                live_photo_group_id, media_type, original_filename, mime_type, file_size_bytes,
-                width, height, duration_seconds, disk_rel_path, thumb_rel_path, thumbhash,
-                captured_at, location_city, latitude, longitude, exif_json,
-                is_deleted_on_device, server_protection_lock, is_trashed, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 0, ?);
-            """,
-            (
-                server_asset_id, user_id, session["device_id"], final_sha256, session["device_asset_id"],
-                session["live_photo_group_id"], media_type, session["original_filename"],
-                session["mime_type"], session["file_size_bytes"],
-                worker_res.get("width") or session["width"],
-                worker_res.get("height") or session["height"],
-                worker_res.get("duration_seconds") or session["duration_seconds"],
-                disk_rel_path,
-                worker_res.get("thumb_rel_path", ""),
-                worker_res.get("thumbhash", ""),
-                captured_at, location_city,
-                session["latitude"] or worker_res.get("latitude"),
-                session["longitude"] or worker_res.get("longitude"),
-                session["exif_json"] or worker_res.get("exif_json"),
-                now_iso,
-            ),
+            "SELECT id, is_shared FROM media_assets WHERE user_id = ? AND sha256_hash = ?;",
+            (user_id, final_sha256),
         )
+        existing_media = cursor.fetchone()
+
+        if existing_media:
+            # Preserve existing ID and shared status to prevent ON DELETE CASCADE drops
+            server_asset_id = existing_media["id"]
+            cursor.execute(
+                """
+                UPDATE media_assets
+                SET uploaded_by_device_id = ?, device_asset_id = ?, live_photo_group_id = ?,
+                    original_filename = ?, mime_type = ?, file_size_bytes = ?,
+                    width = ?, height = ?, duration_seconds = ?, disk_rel_path = ?,
+                    thumb_rel_path = ?, thumbhash = ?, captured_at = ?, location_city = ?,
+                    latitude = ?, longitude = ?, exif_json = ?, is_deleted_on_device = 0,
+                    server_protection_lock = 1, is_trashed = 0
+                WHERE id = ?;
+                """,
+                (
+                    session["device_id"], session["device_asset_id"], session["live_photo_group_id"],
+                    session["original_filename"], session["mime_type"], session["file_size_bytes"],
+                    worker_res.get("width") or session["width"],
+                    worker_res.get("height") or session["height"],
+                    worker_res.get("duration_seconds") or session["duration_seconds"],
+                    disk_rel_path, worker_res.get("thumb_rel_path", ""),
+                    worker_res.get("thumbhash", ""), captured_at, location_city,
+                    session["latitude"] or worker_res.get("latitude"),
+                    session["longitude"] or worker_res.get("longitude"),
+                    session["exif_json"] or worker_res.get("exif_json"),
+                    server_asset_id,
+                ),
+            )
+        else:
+            server_asset_id = f"m{uuid.uuid4()}"
+            cursor.execute(
+                """
+                INSERT INTO media_assets (
+                    id, user_id, uploaded_by_device_id, sha256_hash, device_asset_id,
+                    live_photo_group_id, media_type, original_filename, mime_type, file_size_bytes,
+                    width, height, duration_seconds, disk_rel_path, thumb_rel_path, thumbhash,
+                    captured_at, location_city, latitude, longitude, exif_json,
+                    is_deleted_on_device, server_protection_lock, is_trashed, is_shared, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 0, 0, ?);
+                """,
+                (
+                    server_asset_id, user_id, session["device_id"], final_sha256, session["device_asset_id"],
+                    session["live_photo_group_id"], media_type, session["original_filename"],
+                    session["mime_type"], session["file_size_bytes"],
+                    worker_res.get("width") or session["width"],
+                    worker_res.get("height") or session["height"],
+                    worker_res.get("duration_seconds") or session["duration_seconds"],
+                    disk_rel_path, worker_res.get("thumb_rel_path", ""),
+                    worker_res.get("thumbhash", ""), captured_at, location_city,
+                    session["latitude"] or worker_res.get("latitude"),
+                    session["longitude"] or worker_res.get("longitude"),
+                    session["exif_json"] or worker_res.get("exif_json"),
+                    now_iso,
+                ),
+            )
 
         cursor.execute("UPDATE upload_sessions SET status = 'COMPLETED', updated_at = ? WHERE id = ?;", (now_iso, session_id))
         conn.commit()

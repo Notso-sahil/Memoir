@@ -30,6 +30,7 @@ import {
   DeviceOS,
   LedgerBackupPayload,
   LocalAssetLedgerRow,
+  MediaType,
   SyncProgressUpdate,
   UploadCompleteResponse,
   UploadInitRequest,
@@ -48,6 +49,37 @@ function bufferToHex(buffer: ArrayBuffer): string {
     hex += bytes[i].toString(16).padStart(2, '0');
   }
   return hex;
+}
+
+/**
+ * Resolves accurate MIME type from file extension for native video/image streaming.
+ */
+export function inferMimeType(filename: string, mediaType: MediaType): string {
+  const ext = (filename.split('.').pop() || '').toLowerCase();
+  switch (ext) {
+    case 'heic':
+    case 'heif':
+      return 'image/heic';
+    case 'png':
+      return 'image/png';
+    case 'webp':
+      return 'image/webp';
+    case 'gif':
+      return 'image/gif';
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'mov':
+      return 'video/quicktime';
+    case 'mp4':
+      return 'video/mp4';
+    case 'm4v':
+      return 'video/x-m4v';
+    case 'mkv':
+      return 'video/x-matroska';
+    default:
+      return mediaType === 'PHOTO' ? 'image/jpeg' : 'video/mp4';
+  }
 }
 
 /**
@@ -272,7 +304,7 @@ export async function uploadAssetInChunks(
       device_asset_id: asset.device_asset_id,
       sha256_hash: asset.sha256_hash,
       original_filename: asset.filename,
-      mime_type: asset.media_type === 'PHOTO' ? 'image/jpeg' : 'video/mp4',
+      mime_type: inferMimeType(asset.filename, asset.media_type),
       media_type: asset.media_type,
       file_size_bytes: totalSizeBytes,
       duration_seconds: asset.duration_seconds,

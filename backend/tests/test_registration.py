@@ -1,5 +1,7 @@
 """Tests for Family Member Registration Endpoint."""
 
+import uuid
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -18,11 +20,15 @@ def test_family_registration_flow():
     app.include_router(auth_router)
     client = TestClient(app)
 
+    unique_suffix = uuid.uuid4().hex[:8]
+    test_username = f"sarah_{unique_suffix}"
+    test_device = f"device_{unique_suffix}"
+
     reg_payload = {
-        "username": "sarah_test",
+        "username": test_username,
         "password": "FamilyPassword123",
         "display_name": "Sarah",
-        "device_id": "test-device-uuid-sarah-01",
+        "device_id": test_device,
         "device_name": "Sarah iPhone 15",
         "os_type": "IOS",
         "app_version": "2.1.0",
@@ -35,15 +41,15 @@ def test_family_registration_flow():
     assert "access_token" in data
     assert data["token_type"] == "bearer"
     assert data["display_name"] == "Sarah"
-    assert data["device_id"] == "test-device-uuid-sarah-01"
+    assert data["device_id"] == test_device
 
     # Verify JWT claims
     payload = decode_access_token(data["access_token"])
-    assert payload.username == "sarah_test"
-    assert payload.device_id == "test-device-uuid-sarah-01"
+    assert payload.username == test_username
+    assert payload.device_id == test_device
 
     # Verify user storage folder was created
-    user_folder = settings.STORAGE_DIR / "sarah_test"
+    user_folder = settings.STORAGE_DIR / test_username
     assert user_folder.exists()
 
     # 2. Duplicate registration rejected
@@ -54,9 +60,9 @@ def test_family_registration_flow():
 
     # 3. Newly registered user can log in
     login_payload = {
-        "username": "sarah_test",
+        "username": test_username,
         "password": "FamilyPassword123",
-        "device_id": "test-device-uuid-sarah-01",
+        "device_id": test_device,
         "device_name": "Sarah iPhone 15",
         "os_type": "IOS",
         "app_version": "2.1.0",
