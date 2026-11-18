@@ -383,3 +383,51 @@
     7. Push all branches and tags to `ssd-backup`.
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.1 — hardened host launcher, process safety, and utf-8 resilience"` + `git tag v2.1.1`
+
+---
+
+## PHASE 9: Physical Wi-Fi/LAN Enforcement & Async Zeroconf Non-Blocking Lifespan (v2.1.2)
+
+- [x] **Step 9.1: Physical Wi-Fi/LAN Filtering in `scripts/start-vault.ps1`**
+  * **Files:** `scripts/start-vault.ps1`
+  * **Action:**
+    1. Filter out VMware, VirtualBox, Hyper-V, vEthernet, and VPN virtual adapters from `Get-NetAdapter`.
+    2. Select exclusively the active physical Wi-Fi or Ethernet adapter (`192.168.31.140`).
+    3. Export `$env:MEMOIR_LAN_IP = $primaryLanIp` so the FastAPI backend and child processes inherit the physical IP.
+    4. Display only physical network endpoints in the startup banner.
+  * **Verification Gate:** PowerShell AST check; `start-vault.ps1 -DryRun` confirms only physical Wi-Fi IP is detected.
+  * **Git Checkpoint:** `git commit -m "feat(step-9.1): physical wifi/lan adapter filtering and env var injection in start-vault.ps1"` + `git tag step-9.1`
+
+- [ ] **Step 9.2: AsyncZeroconf Non-Blocking mDNS Broadcaster & Physical IP Resolver**
+  * **Files:** `backend/app/mdns_service.py`
+  * **Action:**
+    1. Switch from synchronous `Zeroconf` to `zeroconf.asyncio.AsyncZeroconf`.
+    2. Convert `start_mdns_broadcaster` and `stop_mdns_broadcaster` to `async def` using `await async_register_service(info)`.
+    3. Update `get_local_ipv4_addresses()` to prioritize `$env:MEMOIR_LAN_IP`, use routing table default gateway lookup, and filter out virtual adapter subnets (e.g. `192.168.157.x`, `192.168.244.x`).
+  * **Verification Gate:** `python -m py_compile backend/app/mdns_service.py`; `ruff check backend/`; verify `get_local_ipv4_addresses()` returns only physical Wi-Fi IP.
+  * **Git Checkpoint:** `git commit -m "fix(step-9.2): asynczeroconf non-blocking mdns broadcaster and physical ip resolver"` + `git tag step-9.2`
+
+- [ ] **Step 9.3: Asynchronous Lifespan Wiring in `backend/app/main.py`**
+  * **Files:** `backend/app/main.py`
+  * **Action:** Update FastAPI `lifespan` to `await start_mdns_broadcaster()` on startup and `await stop_mdns_broadcaster()` on shutdown.
+  * **Verification Gate:** `python -m py_compile backend/app/main.py`; `ruff check backend/`.
+  * **Git Checkpoint:** `git commit -m "fix(step-9.3): await async mdns broadcaster in fastapi lifespan"` + `git tag step-9.3`
+
+- [ ] **Step 9.4: Unit Tests & Endpoint Verification**
+  * **Files:** `backend/tests/test_system.py`, `backend/tests/test_workers.py`
+  * **Action:** Run unit tests verifying `GET /api/v1/system/ping` returns physical LAN IP and async lifespan completes without `EventLoopBlocked`.
+  * **Verification Gate:** `pytest backend/tests/ -v` (14/14 tests pass).
+  * **Git Checkpoint:** `git commit -m "test(step-9.4): verify physical lan ip ping and async mdns lifecycle"` + `git tag step-9.4`
+
+- [ ] **Step 9.5: Full-System Verification & v2.1.2 Release Tag**
+  * **Action:**
+    1. `pytest backend/tests/ -v` — all tests pass.
+    2. `npx tsc --noEmit` — 0 errors.
+    3. `ruff check backend/` — all checks pass.
+    4. `python -m compileall backend/app` — OK.
+    5. PowerShell AST check on all `scripts/*.ps1`.
+    6. `git status` — working tree 100% clean.
+    7. Push all branches and tags to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.2 — physical wifi/lan enforcement and non-blocking async mdns"` + `git tag v2.1.2`
+

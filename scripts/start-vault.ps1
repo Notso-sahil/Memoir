@@ -111,21 +111,36 @@ if ($SkipFirewall) {
     }
 }
 
-# 4. Discover Active Private LAN IPv4 Addresses
+# 4. Discover Active Private LAN IPv4 Addresses (Physical Wi-Fi / Ethernet only)
 Write-Host "`n[4/4] Discovering Local Network Interfaces..." -ForegroundColor Cyan
 
-$lanIPs = Get-NetIPAddress -AddressFamily IPv4 | Where-Object {
-    $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.InterfaceAlias -notmatch 'Loopback'
+# Query exclusively active physical network adapters (filtering out VMware, VirtualBox, Hyper-V, vEthernet, TAP, VPN)
+$lanIPs = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
+    $_.Status -eq "Up" -and
+    $_.InterfaceDescription -notmatch "VMware|Virtual|Hyper-V|vEthernet|VirtualBox|TAP|VPN|Loopback" -and
+    $_.Name -notmatch "VMware|vEthernet|VirtualBox|Loopback|TAP|VPN"
+} | Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {
+    $_.IPAddress -notmatch '^(127\.|169\.254\.)'
 } | Select-Object -ExpandProperty IPAddress
 
+# Resilient fallback if no specific physical adapter matches the regex
+if (-not $lanIPs) {
+    $lanIPs = Get-NetIPAddress -AddressFamily IPv4 | Where-Object {
+        $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and
+        $_.InterfaceAlias -notmatch 'Loopback|VMware|VirtualBox|vEthernet|Virtual'
+    } | Select-Object -ExpandProperty IPAddress
+}
+
 if ($lanIPs) {
-    Write-Host "  Available Local LAN Addresses:" -ForegroundColor Green
+    $primaryLanIP = $lanIPs | Select-Object -First 1
+    $env:MEMOIR_LAN_IP = $primaryLanIP
+    Write-Host "  Available Physical Wi-Fi / LAN Addresses:" -ForegroundColor Green
     foreach ($ip in $lanIPs) {
         Write-Host "    - API Endpoint:    http://${ip}:${Port}/api/v1/system/ping" -ForegroundColor White
         Write-Host "    - Expo Metro URL:  exp://${ip}:${ExpoPort}" -ForegroundColor White
     }
 } else {
-    Write-Warning "  No active LAN adapter detected. Hotspot or Wi-Fi connection recommended."
+    Write-Warning "  No active physical Wi-Fi or LAN adapter detected. Hotspot or Wi-Fi connection recommended."
 }
 
 # 5. Handle Dry-Run Mode
