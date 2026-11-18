@@ -29,21 +29,39 @@ import {
 } from './src/screens/LoginScreen';
 import { MediaViewerModal } from './src/screens/MediaViewerModal';
 import { NetworkSetupScreen } from './src/screens/NetworkSetupScreen';
+import { PrivateFolderScreen } from './src/screens/PrivateFolderScreen';
+import { SharedAlbumScreen } from './src/screens/SharedAlbumScreen';
 import { SyncConsoleScreen } from './src/screens/SyncConsoleScreen';
 import { TimelineScreen } from './src/screens/TimelineScreen';
 import { discoverMemoirServer } from './src/services/discovery';
 import { requestMediaPermissions, scanAndSyncAlbumRules } from './src/services/scanner';
-import { LocalAssetLedgerRow } from './src/types/contracts';
+import { getMyProfile } from './src/services/users_api';
+import { LocalAssetLedgerRow, UserProfileResponse } from './src/types/contracts';
 
-type ActiveTab = 'timeline' | 'albums' | 'sync' | 'network';
+type ActiveTab = 'timeline' | 'shared' | 'private' | 'albums' | 'sync' | 'network';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('timeline');
   const [serverBaseUrl, setServerBaseUrl] = useState<string>('');
   const [token, setToken] = useState<string>('');
   const [deviceId] = useState<string>('memoir-device-mobile-001');
+  const [userProfile, setUserProfile] = useState<UserProfileResponse | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<LocalAssetLedgerRow | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
+
+  useEffect(() => {
+    let isSubscribed = true;
+    if (serverBaseUrl && token) {
+      getMyProfile(serverBaseUrl, token)
+        .then((profile) => {
+          if (isSubscribed) setUserProfile(profile);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      isSubscribed = false;
+    };
+  }, [serverBaseUrl, token]);
 
   useEffect(() => {
     let isMounted = true;
@@ -131,6 +149,25 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'shared' && (
+          <SharedAlbumScreen
+            serverBaseUrl={serverBaseUrl}
+            token={token}
+            currentUserId={userProfile?.user_id || ''}
+            onSelectAsset={(asset) => setSelectedAsset(asset)}
+          />
+        )}
+
+        {activeTab === 'private' && (
+          <PrivateFolderScreen
+            serverBaseUrl={serverBaseUrl}
+            token={token}
+            displayName={userProfile?.display_name || ''}
+            folderName={userProfile?.folder_name || ''}
+            onSelectAsset={(asset) => setSelectedAsset(asset)}
+          />
+        )}
+
         {activeTab === 'albums' && (
           <AlbumsRuleScreen onBack={() => setActiveTab('timeline')} />
         )}
@@ -171,6 +208,26 @@ export default function App() {
           <Text style={[styles.navIcon, activeTab === 'timeline' && styles.navIconActive]}>🖼️</Text>
           <Text style={[styles.navLabel, activeTab === 'timeline' && styles.navLabelActive]}>
             Photos
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.navItem, activeTab === 'shared' && styles.navItemActive]}
+          onPress={() => setActiveTab('shared')}
+        >
+          <Text style={[styles.navIcon, activeTab === 'shared' && styles.navIconActive]}>👥</Text>
+          <Text style={[styles.navLabel, activeTab === 'shared' && styles.navLabelActive]}>
+            Shared
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.navItem, activeTab === 'private' && styles.navItemActive]}
+          onPress={() => setActiveTab('private')}
+        >
+          <Text style={[styles.navIcon, activeTab === 'private' && styles.navIconActive]}>🔒</Text>
+          <Text style={[styles.navLabel, activeTab === 'private' && styles.navLabelActive]}>
+            Private
           </Text>
         </TouchableOpacity>
 
@@ -244,7 +301,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
   },
   navItemActive: {
     borderTopWidth: 2,
@@ -259,7 +316,7 @@ const styles = StyleSheet.create({
   },
   navLabel: {
     color: '#868e96',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     marginTop: 2,
   },

@@ -265,3 +265,38 @@ export interface SyncProgressUpdate {
   isPaused: boolean;
   statusMessage: string;
 }
+
+// 6. User Profile & Shared Album Contracts
+export interface UserProfileResponse {
+  user_id: string;
+  username: string;
+  display_name: string;
+  folder_name: string;
+  created_at: string;
+}
+
+export interface SharedAlbumItem {
+  shared_item_id: string;
+  asset_id: string;
+  media_type: MediaType;
+  thumbhash: string;
+  captured_at: string;
+  duration_seconds: number;
+  location_city: string | null;
+  shared_by_user_id: string;
+  shared_by_display_name: string;
+  shared_by_folder_name: string;
+  shared_at: string;
+  is_removed: number;
+}
+
+export interface SharedAlbumResponse {
+  items: SharedAlbumItem[];
+  next_cursor: string | null;
+}
+
+export interface ShareAssetResponse {
+  shared_item_id: string;
+  asset_id: string;
+  shared_at: string;
+}

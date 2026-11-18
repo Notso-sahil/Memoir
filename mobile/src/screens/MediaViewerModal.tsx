@@ -24,6 +24,8 @@ import {
   View,
 } from 'react-native';
 import { formatBytes } from '../services/space_freer';
+import { updateAssetShareStatus } from '../db/ledger_queries';
+import { shareAsset, unshareItem } from '../services/shared_album_api';
 import { LocalAssetLedgerRow } from '../types/contracts';
 
 interface MediaViewerModalProps {
@@ -70,10 +72,43 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
   const [showMetadata, setShowMetadata] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isTrashing, setIsTrashing] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
 
   if (!visible || !asset) {
     return null;
   }
+
+  // Toggle sharing to/from shared album
+  const handleShareToggle = async () => {
+    if (!asset.server_asset_id || !serverBaseUrl) {
+      Alert.alert('Unavailable', 'Memory must be backed up to SSD before sharing with family');
+      return;
+    }
+
+    setIsSharing(true);
+    try {
+      if (asset.is_shared === 1) {
+        if (asset.shared_album_item_id) {
+          await unshareItem(serverBaseUrl, token, asset.shared_album_item_id);
+        }
+        await updateAssetShareStatus(asset.device_asset_id, false, null);
+        asset.is_shared = 0;
+        asset.shared_album_item_id = null;
+        Alert.alert('Unshared', 'Photo removed from Shared Album.');
+      } else {
+        const res = await shareAsset(serverBaseUrl, token, asset.server_asset_id);
+        await updateAssetShareStatus(asset.device_asset_id, true, res.shared_item_id);
+        asset.is_shared = 1;
+        asset.shared_album_item_id = res.shared_item_id;
+        Alert.alert('Shared', 'Photo is now visible in the Family Shared Album!');
+      }
+      if (onAssetUpdated) onAssetUpdated();
+    } catch (err: any) {
+      Alert.alert('Share Failed', err.message || 'Could not update share status');
+    } finally {
+      setIsSharing(false);
+    }
+  };
 
   // Resolve best full-res media URL
   let mediaUri: string = '';
@@ -168,6 +203,22 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
             >
               <Text style={styles.actionPillText}>{showMetadata ? 'Hide Info' : 'Info'}</Text>
             </TouchableOpacity>
+
+            {asset.server_asset_id && (
+              <TouchableOpacity
+                onPress={handleShareToggle}
+                style={[styles.actionPill, asset.is_shared === 1 ? styles.sharedActivePill : styles.sharePill]}
+                disabled={isSharing}
+              >
+                {isSharing ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.actionPillText}>
+                    {asset.is_shared === 1 ? '👥 Shared' : 'Share'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
 
             {asset.sync_state === 'ARCHIVED_SERVER_ONLY' && (
               <TouchableOpacity
@@ -296,6 +347,12 @@ const styles = StyleSheet.create({
   },
   downloadPill: {
     backgroundColor: '#1971c2',
+  },
+  sharePill: {
+    backgroundColor: 'rgba(59, 130, 246, 0.4)',
+  },
+  sharedActivePill: {
+    backgroundColor: '#3b82f6',
   },
   trashPill: {
     backgroundColor: 'rgba(200, 30, 30, 0.6)',

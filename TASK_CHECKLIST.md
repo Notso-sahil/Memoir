@@ -241,7 +241,7 @@
   * **Verification Gate:** `python -m py_compile` all changed files; `ruff check backend/`; `pytest backend/tests/ -v` — all tests pass including new shared album tests.
   * **Git Checkpoint:** `git commit -m "feat(step-6.2): users/me profile, shared album endpoints, cross-user media auth"` + `git tag step-6.2`
 
-- [ ] **Step 6.3: Mobile v2 — Shared Album Screen, Private Folder Screen & Share Actions**
+- [x] **Step 6.3: Mobile v2 — Shared Album Screen, Private Folder Screen & Share Actions**
   * **Files:** `mobile/src/screens/SharedAlbumScreen.tsx` (new), `mobile/src/screens/PrivateFolderScreen.tsx` (new), `mobile/src/services/shared_album_api.ts` (new), `mobile/src/screens/MediaViewerModal.tsx`, `mobile/App.tsx`
   * **Action (`shared_album_api.ts`):** Typed wrappers — `fetchSharedAlbum(cursor?)`, `shareAsset(assetId)`, `unshareItem(sharedItemId)`.
   * **Action (`SharedAlbumScreen.tsx`):**
