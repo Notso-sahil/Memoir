@@ -28,6 +28,7 @@ interface SharedAlbumScreenProps {
   token: string;
   currentUserId: string;
   onSelectAsset: (asset: LocalAssetLedgerRow) => void;
+  onNavigateProfile?: () => void;
 }
 
 const { width } = Dimensions.get('window');
@@ -39,6 +40,7 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
   token,
   currentUserId,
   onSelectAsset,
+  onNavigateProfile,
 }) => {
   const [items, setItems] = useState<SharedAlbumItem[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<string>('ALL');
@@ -192,12 +194,17 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <View>
+        <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>Family Shared Album</Text>
           <Text style={styles.headerSubtitle}>
             Memories visible to everyone • Stored in owner's private vault
           </Text>
         </View>
+        {onNavigateProfile && (
+          <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
+            <Text style={styles.profileButtonIcon}>👤</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Contributor Folder Filter Bar */}
@@ -271,6 +278,10 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
   },
+  headerLeft: {
+    flex: 1,
+    marginRight: 12,
+  },
   headerTitle: {
     fontSize: 22,
     fontWeight: '800',
@@ -281,6 +292,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#8b8b9e',
     marginTop: 2,
+  },
+  profileButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#16161e',
+    borderWidth: 1,
+    borderColor: '#2b2b3d',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  profileButtonIcon: {
+    fontSize: 16,
   },
   filterBar: {
     flexDirection: 'row',

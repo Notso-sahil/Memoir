@@ -38,6 +38,7 @@ interface PrivateFolderScreenProps {
   displayName: string;
   folderName: string;
   onSelectAsset: (asset: LocalAssetLedgerRow) => void;
+  onNavigateProfile?: () => void;
 }
 
 const { width } = Dimensions.get('window');
@@ -50,6 +51,7 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
   displayName,
   folderName,
   onSelectAsset,
+  onNavigateProfile,
 }) => {
   const [assets, setAssets] = useState<LocalAssetLedgerRow[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -237,12 +239,17 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <View>
+        <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>{displayName || 'My'} Private Vault</Text>
           <Text style={styles.headerSubtitle}>
             📁 storage/{folderName || 'private'}/ • Only you can see these memories
           </Text>
         </View>
+        {onNavigateProfile && (
+          <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
+            <Text style={styles.profileButtonIcon}>👤</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Info Pill */}
@@ -283,9 +290,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#0a0a0c',
   },
   header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 8,
+  },
+  headerLeft: {
+    flex: 1,
+    marginRight: 12,
   },
   headerTitle: {
     fontSize: 22,
@@ -298,6 +312,19 @@ const styles = StyleSheet.create({
     color: '#8b8b9e',
     marginTop: 2,
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  profileButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#16161e',
+    borderWidth: 1,
+    borderColor: '#2b2b3d',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  profileButtonIcon: {
+    fontSize: 16,
   },
   infoBanner: {
     marginHorizontal: 16,

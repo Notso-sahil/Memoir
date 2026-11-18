@@ -314,6 +314,36 @@ export async function getSharedAssets(limit: number = 200): Promise<LocalAssetLe
   );
 }
 
+export interface UserMediaStats {
+  totalPhotos: number;
+  totalVideos: number;
+  totalSyncedBytes: number;
+  sharedCount: number;
+}
+
+export async function getUserMediaStats(): Promise<UserMediaStats> {
+  const db = await getClientDatabase();
+  const photoRow = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) as count FROM local_asset_ledger WHERE media_type = 'PHOTO' AND sync_state != 'SERVER_TRASHED';"
+  );
+  const videoRow = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) as count FROM local_asset_ledger WHERE media_type = 'VIDEO' AND sync_state != 'SERVER_TRASHED';"
+  );
+  const sizeRow = await db.getFirstAsync<{ total_size: number }>(
+    "SELECT SUM(file_size_bytes) as total_size FROM local_asset_ledger WHERE sync_state IN ('SYNCED_BOTH', 'ARCHIVED_SERVER_ONLY');"
+  );
+  const sharedRow = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) as count FROM local_asset_ledger WHERE is_shared = 1 AND sync_state != 'SERVER_TRASHED';"
+  );
+
+  return {
+    totalPhotos: photoRow?.count || 0,
+    totalVideos: videoRow?.count || 0,
+    totalSyncedBytes: sizeRow?.total_size || 0,
+    sharedCount: sharedRow?.count || 0,
+  };
+}
+
 // ==========================================
 // 2. ALBUM SYNC RULES
 // ==========================================

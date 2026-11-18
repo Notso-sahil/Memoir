@@ -27,13 +27,15 @@ import { AssetGridTile } from '../components/AssetGridTile';
 import { UpdateBanner } from '../components/UpdateBanner';
 import { getTimelineAssets, setManualOverride } from '../db/ledger_queries';
 import { runIncrementalMediaScan } from '../services/scanner';
-import { LocalAssetLedgerRow } from '../types/contracts';
+import { LocalAssetLedgerRow, UserProfileResponse } from '../types/contracts';
 
 interface TimelineScreenProps {
   serverBaseUrl: string;
   token: string;
+  userProfile?: UserProfileResponse | null;
   onSelectAsset?: (asset: LocalAssetLedgerRow) => void;
   onNavigateSync?: () => void;
+  onNavigateProfile?: () => void;
 }
 
 type TimelineListItem =
@@ -71,8 +73,10 @@ function formatDateHeader(epochMs: number): string {
 export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   serverBaseUrl,
   token,
+  userProfile,
   onSelectAsset,
   onNavigateSync,
+  onNavigateProfile,
 }) => {
   const [assets, setAssets] = useState<LocalAssetLedgerRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -245,7 +249,14 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           <View style={styles.topRightActions}>
             {onNavigateSync && (
               <TouchableOpacity style={styles.syncNavButton} onPress={onNavigateSync}>
-                <Text style={styles.syncNavText}>Sync Console</Text>
+                <Text style={styles.syncNavText}>Sync</Text>
+              </TouchableOpacity>
+            )}
+            {onNavigateProfile && (
+              <TouchableOpacity style={styles.profileNavButton} onPress={onNavigateProfile}>
+                <Text style={styles.profileNavInitial}>
+                  {(userProfile?.display_name || userProfile?.username || 'U')[0].toUpperCase()}
+                </Text>
               </TouchableOpacity>
             )}
           </View>
@@ -345,6 +356,20 @@ const styles = StyleSheet.create({
     color: '#74c0fc',
     fontSize: 13,
     fontWeight: '600',
+  },
+  profileNavButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#3b82f6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 8,
+  },
+  profileNavInitial: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
   },
   selectionBar: {
     height: 56,

@@ -13,6 +13,7 @@ import * as SecureStore from 'expo-secure-store';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Platform,
   SafeAreaView,
   StyleSheet,
@@ -30,6 +31,7 @@ import {
 import { MediaViewerModal } from './src/screens/MediaViewerModal';
 import { NetworkSetupScreen } from './src/screens/NetworkSetupScreen';
 import { PrivateFolderScreen } from './src/screens/PrivateFolderScreen';
+import { ProfileScreen } from './src/screens/ProfileScreen';
 import { SharedAlbumScreen } from './src/screens/SharedAlbumScreen';
 import { SyncConsoleScreen } from './src/screens/SyncConsoleScreen';
 import { TimelineScreen } from './src/screens/TimelineScreen';
@@ -46,6 +48,7 @@ export default function App() {
   const [token, setToken] = useState<string>('');
   const [deviceId] = useState<string>('memoir-device-mobile-001');
   const [userProfile, setUserProfile] = useState<UserProfileResponse | null>(null);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<LocalAssetLedgerRow | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
 
@@ -144,8 +147,10 @@ export default function App() {
           <TimelineScreen
             serverBaseUrl={serverBaseUrl}
             token={token}
+            userProfile={userProfile}
             onSelectAsset={(asset) => setSelectedAsset(asset)}
             onNavigateSync={() => setActiveTab('sync')}
+            onNavigateProfile={() => setIsProfileOpen(true)}
           />
         )}
 
@@ -155,6 +160,7 @@ export default function App() {
             token={token}
             currentUserId={userProfile?.user_id || ''}
             onSelectAsset={(asset) => setSelectedAsset(asset)}
+            onNavigateProfile={() => setIsProfileOpen(true)}
           />
         )}
 
@@ -165,6 +171,7 @@ export default function App() {
             displayName={userProfile?.display_name || ''}
             folderName={userProfile?.folder_name || ''}
             onSelectAsset={(asset) => setSelectedAsset(asset)}
+            onNavigateProfile={() => setIsProfileOpen(true)}
           />
         )}
 
@@ -198,6 +205,26 @@ export default function App() {
         token={token}
         onClose={() => setSelectedAsset(null)}
       />
+
+      {/* Profile & Account Modal */}
+      <Modal
+        visible={isProfileOpen}
+        animationType="slide"
+        onRequestClose={() => setIsProfileOpen(false)}
+      >
+        <ProfileScreen
+          userProfile={userProfile}
+          serverBaseUrl={serverBaseUrl}
+          token={token}
+          onProfileUpdated={(updated) => setUserProfile(updated)}
+          onSignOut={() => {
+            setToken('');
+            setUserProfile(null);
+            setIsProfileOpen(false);
+          }}
+          onBack={() => setIsProfileOpen(false)}
+        />
+      </Modal>
 
       {/* Bottom Navigation Bar */}
       <View style={styles.bottomNav}>

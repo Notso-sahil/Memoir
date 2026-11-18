@@ -258,7 +258,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes with $0$ errors.
   * **Git Checkpoint:** `git commit -m "feat(step-6.3): shared album screen, private folder screen, share and unshare actions"` + `git tag step-6.3`
 
-- [ ] **Step 6.4: Profile Screen — Display Name Editing & Sign Out**
+- [x] **Step 6.4: Profile Screen — Display Name Editing & Sign Out**
   * **Files:** `mobile/src/screens/ProfileScreen.tsx` (new), `mobile/src/services/users_api.ts` (new), `mobile/App.tsx`
   * **Action (`users_api.ts`):** Typed wrappers — `getMyProfile()` → `UserProfileResponse`, `updateMyProfile(displayName: string)` → `UserProfileResponse`.
   * **Action (`ProfileScreen.tsx`):**
