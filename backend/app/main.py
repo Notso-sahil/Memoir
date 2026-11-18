@@ -13,6 +13,7 @@ from app.config import get_settings
 from app.database import checkpoint_wal, get_db_connection, run_migrations
 from app.mdns_service import start_mdns_broadcaster, stop_mdns_broadcaster
 from app.routers import auth_routes, media, sync, system, upload
+from app.workers import shutdown_process_pool
 
 # Configure logging
 logging.basicConfig(
@@ -45,9 +46,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     yield
 
-    # 4. Graceful shutdown: stop mDNS & checkpoint SQLite WAL
+    # 4. Graceful shutdown: stop mDNS, terminate worker pool & checkpoint SQLite WAL
     logger.info("Shutting down Memoir Server...")
     stop_mdns_broadcaster()
+    shutdown_process_pool(wait=False, cancel_futures=True)
     checkpoint_wal()
     logger.info("Memoir Server shutdown complete.")
 

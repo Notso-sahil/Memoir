@@ -186,7 +186,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes; `pytest backend/tests/test_workers.py -v` confirms geo resolver loads city count $> 0$.
   * **Git Checkpoint:** `git commit -m "fix(step-5.3): login screen, video playback, geonames city data"` + `git tag step-5.3`
 
-- [ ] **Step 5.4: Backend Reliability — ProcessPoolExecutor Graceful Shutdown**
+- [x] **Step 5.4: Backend Reliability — ProcessPoolExecutor Graceful Shutdown**
   * **Files:** `backend/app/workers/__init__.py`, `backend/app/main.py`
   * **Action:**
     1. `workers/__init__.py`: Export a `get_process_pool()` singleton that lazily creates and returns a shared `ProcessPoolExecutor`.

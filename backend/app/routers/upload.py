@@ -7,7 +7,6 @@ import logging
 import math
 import shutil
 import uuid
-from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -26,6 +25,7 @@ from app.schemas import (
     UploadInitRequest,
     UploadInitResponse,
 )
+from app.workers import get_process_pool
 from app.workers.geo_resolver import resolve_location
 from app.workers.media_processor import process_image
 from app.workers.video_processor import process_video
@@ -34,15 +34,6 @@ logger = logging.getLogger("memoir.upload_routes")
 router = APIRouter(prefix="/api/v1/upload", tags=["upload"])
 
 CurrentUser = Annotated[TokenPayload, Depends(get_current_user)]
-_process_pool: ProcessPoolExecutor | None = None
-
-
-def get_process_pool() -> ProcessPoolExecutor:
-    """Singleton process pool for CPU-bound thumbnail and media processing."""
-    global _process_pool
-    if _process_pool is None:
-        _process_pool = ProcessPoolExecutor(max_workers=2)
-    return _process_pool
 
 
 @router.post("/init", response_model=UploadInitResponse)
