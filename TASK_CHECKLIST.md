@@ -281,3 +281,55 @@
     6. Push all branches and tags to `origin` and `ssd-backup`.
   * **Verification Gate:** Zero errors across all backend tests, TypeScript checks, and PowerShell scripts.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.0.0 — private folders and shared albums"` + `git tag v2.0.0`
+
+---
+
+## PHASE 7: PRODUCTION HARDENING & MULTI-USER FAMILY DEPLOYMENT (v2.1.0)
+
+- [x] **Step 7.1: Host Launcher & Python Venv Fix**
+  * **Files:** `scripts/start-vault.ps1`
+  * **Action:** Resolved `backend\.venv\Scripts\python.exe` directly rather than global system Python. Added automated health check polling `GET /api/v1/system/ping` after startup.
+  * **Verification Gate:** `powershell -NoProfile -File .\scripts\start-vault.ps1 -DryRun` confirms venv Python; PowerShell AST check passes.
+  * **Git Checkpoint:** `git commit -m "feat(step-7.1): resolve backend virtualenv python in start-vault.ps1 with health check"` + `git tag step-7.1`
+
+- [x] **Step 7.2: Unique Device UUID & Auto-Discovery Form Sync**
+  * **Files:** `mobile/App.tsx`, `mobile/src/screens/LoginScreen.tsx`
+  * **Action:** Replaced static `'memoir-device-mobile-001'` with dynamic UUIDv4 stored in `expo-secure-store`. Added `useEffect` in `LoginScreen` to auto-populate vault server IP when LAN auto-discovery resolves.
+  * **Verification Gate:** `npx tsc --noEmit` passes with $0$ errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-7.2): unique device UUID in SecureStore and auto-discovery URL sync"` + `git tag step-7.2`
+
+- [x] **Step 7.3: Option A — Family Member Registration Flow**
+  * **Files:** `backend/app/schemas.py`, `backend/app/routers/auth_routes.py`, `backend/tests/test_registration.py`, `mobile/src/screens/LoginScreen.tsx`, `mobile/src/types/contracts.ts`, `scripts/add-family-member.ps1`
+  * **Action:** Implemented `POST /api/v1/auth/register` with Argon2id hashing and private folder provisioning. Added segmented "Sign In" vs "Join Vault" tabs in `LoginScreen`. Created admin provisioning CLI script `scripts/add-family-member.ps1`.
+  * **Verification Gate:** `pytest backend/tests/ -v` (14/14 pass); `npx tsc --noEmit` passes with $0$ errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-7.3): family member registration flow (Option A) with Join Vault UI and admin CLI"` + `git tag step-7.3`
+
+- [x] **Step 7.4: Gallery Save Fix, Default Camera Inclusion & Android Legacy Permissions**
+  * **Files:** `mobile/src/screens/MediaViewerModal.tsx`, `mobile/src/services/scanner.ts`, `mobile/app.json`
+  * **Action:** Fixed authenticated media gallery restoration via cache download before `MediaLibrary.saveToLibraryAsync`. Changed unmapped camera roll photos to default included (`PENDING_SYNC`). Added `android.permission.READ_EXTERNAL_STORAGE` for Android 10-12 devices.
+  * **Verification Gate:** `npx tsc --noEmit` passes with $0$ errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-7.4): authenticated gallery download, default camera inclusion, and android 10-12 permissions"` + `git tag step-7.4`
+
+- [x] **Step 7.5: Upload Cascade Preservation & Memory-Safe MIME Inference**
+  * **Files:** `backend/app/routers/upload.py`, `mobile/src/services/sync_engine.ts`
+  * **Action:** Preserved existing asset IDs and `is_shared` status in `upload.py` to prevent `ON DELETE CASCADE` dropping shared album items on re-upload. Added accurate MIME type inference from file extensions.
+  * **Verification Gate:** `pytest backend/tests/ -v` (14/14 pass); `npx tsc --noEmit` passes with $0$ errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-7.5): upload cascade preservation and memory-safe MIME inference"` + `git tag step-7.5`
+
+- [x] **Step 7.6: Version Synchronization to 2.1.0 & Prebuild Automation**
+  * **Files:** `mobile/app.json`, `mobile/src/services/apk_updater.ts`, `mobile/src/services/sync_engine.ts`, `mobile/src/services/space_freer.ts`, `backend/app/main.py`, `backend/app/routers/system.py`, `backend/app/mdns_service.py`, `scripts/build-android-update.ps1`
+  * **Action:** Synchronized client and server versions to `2.1.0` (versionCode 3). Automated `expo prebuild` check in `build-android-update.ps1`.
+  * **Verification Gate:** PowerShell AST check; `pytest backend/tests/ -v`; `npx tsc --noEmit` passes with $0$ errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-7.6): version synchronization to 2.1.0 and automated android prebuild check"` + `git tag step-7.6`
+
+- [x] **Step 7.7: Full-System Verification & v2.1.0 Release Tag**
+  * **Action:**
+    1. `pytest backend/tests/ -v` — all 14 tests pass.
+    2. `npx tsc --noEmit` — 0 errors.
+    3. `ruff check backend/` — all checks pass.
+    4. `python -m compileall backend/app` — OK.
+    5. PowerShell AST check on all `scripts/*.ps1`.
+    6. `git status` — working tree 100% clean.
+    7. Push all branches and tags to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.0 — production ready air-gapped family vault"` + `git tag v2.1.0`
