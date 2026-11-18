@@ -271,7 +271,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes with $0$ errors.
   * **Git Checkpoint:** `git commit -m "feat(step-6.4): profile screen, display name editing, sign out"` + `git tag step-6.4`
 
-- [ ] **Step 6.5: Full-System v2.0.0 End-to-End Verification & Release Tag**
+- [x] **Step 6.5: Full-System v2.0.0 End-to-End Verification & Release Tag**
   * **Action:**
     1. `pytest backend/tests/ -v` — all tests pass (original $12$ + new shared album tests).
     2. `npx tsc --noEmit` — $0$ errors.
