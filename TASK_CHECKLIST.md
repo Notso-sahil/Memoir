@@ -431,3 +431,40 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.2 — physical wifi/lan enforcement and non-blocking async mdns"` + `git tag v2.1.2`
 
+---
+
+## PHASE 10: Expo Metro Interactive Window, Argument Conflict Resolution & Process Probe (v2.1.3)
+
+- [x] **Step 10.1: Resolve Expo CLI Mutually Exclusive Argument Conflict in `start-vault.ps1`**
+  * **Files:** `scripts/start-vault.ps1`
+  * **Action:**
+    1. Remove the conflicting `--offline` flag from `expo start` arguments, leaving `--port $ExpoPort` (which defaults to LAN hosting).
+    2. Launch via `cmd.exe /k "title Memoir Mobile - Expo Metro Bundler && \"$npxExe\" expo start --port $ExpoPort"` so a dedicated interactive console window opens on the desktop displaying the ASCII QR code and hotkeys (`a`, `r`, `j`).
+  * **Verification Gate:** PowerShell AST check; test execution confirms Expo boots without `CommandError`.
+  * **Git Checkpoint:** `git commit -m "fix(step-10.1): resolve expo cli argument conflict and open interactive metro window"` + `git tag step-10.1`
+
+- [x] **Step 10.2: Metro Port Binding Health Verification in `start-vault.ps1`**
+  * **Files:** `scripts/start-vault.ps1`
+  * **Action:** Add a health verification loop polling `Get-NetTCPConnection` on port `8082` for up to 10 seconds to confirm Metro is actively listening before announcing the server is ready.
+  * **Verification Gate:** PowerShell AST check; dry-run validation.
+  * **Git Checkpoint:** `git commit -m "feat(step-10.2): add metro port binding health verification to start-vault.ps1"` + `git tag step-10.2`
+
+- [x] **Step 10.3: Graceful Process Liveness Probe in `stop-vault.ps1`**
+  * **Files:** `scripts/stop-vault.ps1`
+  * **Action:** Inspect `Get-Process` before executing `taskkill` or `Stop-Process` to avoid noisy `process not found` warnings if a process already terminated.
+  * **Verification Gate:** PowerShell AST check; test shutdown with pre-terminated PID.
+  * **Git Checkpoint:** `git commit -m "fix(step-10.3): add process liveness probe in stop-vault.ps1"` + `git tag step-10.3`
+
+- [x] **Step 10.4: Full-System Verification & v2.1.3 Release Tag**
+  * **Action:**
+    1. `pytest backend/tests/ -v` — all 15 tests pass.
+    2. `npx tsc --noEmit` — 0 errors.
+    3. `ruff check backend/` — all checks pass.
+    4. `python -m compileall backend/app` — OK.
+    5. PowerShell AST check on all `scripts/*.ps1`.
+    6. `git status` — working tree 100% clean.
+    7. Push all branches and tags to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.3 — interactive expo metro window and resilient process probes"` + `git tag v2.1.3`
+
+

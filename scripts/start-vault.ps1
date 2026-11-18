@@ -237,20 +237,40 @@ if (Test-Path (Join-Path $backendDir "app\main.py")) {
 if (-not $SkipExpo) {
     $mobileDir = Join-Path (Split-Path -Parent $PSScriptRoot) "mobile"
     if (Test-Path (Join-Path $mobileDir "package.json")) {
-        Write-Host "`nStarting Expo Metro server on port $ExpoPort (--lan --offline)..." -ForegroundColor Cyan
+        Write-Host "`nStarting Expo Metro server on port $ExpoPort..." -ForegroundColor Cyan
 
         # Explicitly resolve npx.cmd to prevent Windows opening npx.ps1 in an editor
         $npxCmd = Get-Command "npx.cmd" -ErrorAction SilentlyContinue
         $npxExe = if ($npxCmd) { $npxCmd.Source } else { "npx.cmd" }
 
+        # Launch Metro in a dedicated interactive console window with QR code
+        # Omits conflicting --offline flag (defaults to LAN hosting without argument collisions)
         $expoProcess = Start-Process -FilePath "cmd.exe" `
-            -ArgumentList "/c", "`"$npxExe`"", "expo", "start", "--lan", "--offline", "--port", "$ExpoPort" `
+            -ArgumentList "/k", "title Memoir Mobile - Expo Metro Bundler && `"$npxExe`" expo start --port $ExpoPort" `
             -WorkingDirectory $mobileDir `
             -PassThru
 
         $pids["expo_pid"] = $expoProcess.Id
         $pids | ConvertTo-Json | Set-Content -Path $pidFile -Encoding UTF8
-        Write-Host "  [OK] Expo Metro running (PID: $($expoProcess.Id))" -ForegroundColor Green
+        Write-Host "  [OK] Expo Metro window launched (PID: $($expoProcess.Id))" -ForegroundColor Green
+
+        # Automated Metro Port Binding Health Verification (up to 15 seconds)
+        Write-Host "  Verifying Expo Metro listener on port $ExpoPort..." -ForegroundColor DarkGray
+        $expoHealthy = $false
+        for ($i = 1; $i -le 15; $i++) {
+            Start-Sleep -Seconds 1
+            $conn = Get-NetTCPConnection -LocalPort $ExpoPort -State Listen -ErrorAction SilentlyContinue
+            if ($conn) {
+                $expoHealthy = $true
+                break
+            }
+        }
+        if ($expoHealthy) {
+            Write-Host "  [OK] Expo Metro bundler ready & listening on port $ExpoPort" -ForegroundColor Green
+            Write-Host "  [TIP] Check the 'Memoir Mobile - Expo Metro Bundler' console window for the scan QR code." -ForegroundColor Cyan
+        } else {
+            Write-Warning "  [WARN] Expo Metro did not report listening on port $ExpoPort within 15 seconds. Check the Metro window for errors."
+        }
     } else {
         Write-Warning "  Mobile scaffold not yet present at mobile/ (Phase 3)."
     }

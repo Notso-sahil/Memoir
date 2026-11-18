@@ -82,17 +82,27 @@ if ($ssdRoot) {
         try {
             $pids = Get-Content $pidFile -Raw | ConvertFrom-Json
             if ($pids.fastapi_pid) {
-                Stop-Process -Id $pids.fastapi_pid -Force -ErrorAction SilentlyContinue
-                Write-Host "  [OK] Stopped FastAPI backend (PID: $($pids.fastapi_pid))" -ForegroundColor Green
+                $fProc = Get-Process -Id $pids.fastapi_pid -ErrorAction SilentlyContinue
+                if ($fProc) {
+                    Stop-Process -Id $pids.fastapi_pid -Force -ErrorAction SilentlyContinue
+                    Write-Host "  [OK] Stopped FastAPI backend (PID: $($pids.fastapi_pid))" -ForegroundColor Green
+                } else {
+                    Write-Host "  [.] FastAPI backend already stopped (PID: $($pids.fastapi_pid))" -ForegroundColor DarkGray
+                }
             }
             if ($pids.expo_pid) {
-                # Terminate cmd.exe and child node processes cleanly via taskkill /T /F
-                & taskkill /PID $pids.expo_pid /T /F 2>$null | Out-Null
-                Stop-Process -Id $pids.expo_pid -Force -ErrorAction SilentlyContinue
-                Write-Host "  [OK] Stopped Expo bundler (PID: $($pids.expo_pid))" -ForegroundColor Green
+                $eProc = Get-Process -Id $pids.expo_pid -ErrorAction SilentlyContinue
+                if ($eProc) {
+                    # Terminate cmd.exe and child node processes cleanly via taskkill /T /F
+                    cmd.exe /c "taskkill /PID $($pids.expo_pid) /T /F" 2>$null | Out-Null
+                    Stop-Process -Id $pids.expo_pid -Force -ErrorAction SilentlyContinue
+                    Write-Host "  [OK] Stopped Expo bundler (PID: $($pids.expo_pid))" -ForegroundColor Green
+                } else {
+                    Write-Host "  [.] Expo bundler already stopped (PID: $($pids.expo_pid))" -ForegroundColor DarkGray
+                }
             }
         } catch {
-            Write-Warning "  Could not read or parse server_pids.json: $_"
+            Write-Warning "  Could not process server_pids.json: $_"
         } finally {
             Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
         }
