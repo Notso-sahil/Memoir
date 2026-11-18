@@ -156,7 +156,7 @@
 
 ---
 
-- [ ] **Step 5.1: Critical Runtime Fixes — Cleartext HTTP, APK URI, File-Size Ledger Bug**
+- [x] **Step 5.1: Critical Runtime Fixes — Cleartext HTTP, APK URI, File-Size Ledger Bug**
   * **Files:** `mobile/app.json`, `mobile/src/services/apk_updater.ts`, `mobile/src/db/ledger_queries.ts`, `mobile/src/services/sync_engine.ts`
   * **Action:**
     1. `app.json`: Add `"usesCleartextTraffic": true` under `android` and `"NSAppTransportSecurity": {"NSAllowsArbitraryLoads": true}` under `ios.infoPlist` so the app can reach the FastAPI server during LAN discovery.

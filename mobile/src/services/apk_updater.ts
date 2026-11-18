@@ -8,6 +8,7 @@
 
 import * as Crypto from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
+import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Platform } from 'react-native';
 import { SystemVersionResponse } from '../types/contracts';
@@ -108,8 +109,9 @@ export async function downloadAndInstallApk(
   if (onProgress) onProgress(100);
 
   // 3. Launch Android native Package Installer
+  const contentUri = await getContentUriAsync(downloadedFile.uri);
   await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-    data: downloadedFile.uri,
+    data: contentUri,
     flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
     type: 'application/vnd.android.package-archive',
   });

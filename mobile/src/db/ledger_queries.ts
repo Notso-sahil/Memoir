@@ -155,13 +155,17 @@ export async function getPendingCandidatesWithoutHash(limit: number = 50): Promi
 }
 
 /**
- * Updates an asset's computed SHA-256 hash.
+ * Updates an asset's computed SHA-256 hash and verified file size in bytes.
  */
-export async function updateAssetSha256(deviceAssetId: string, sha256: string): Promise<void> {
+export async function updateAssetSha256(
+  deviceAssetId: string,
+  sha256: string,
+  fileSizeBytes: number
+): Promise<void> {
   const db = await getClientDatabase();
   await db.runAsync(
-    'UPDATE local_asset_ledger SET sha256_hash = ?, updated_at = ? WHERE device_asset_id = ?;',
-    [sha256, Date.now(), deviceAssetId]
+    'UPDATE local_asset_ledger SET sha256_hash = ?, file_size_bytes = ?, updated_at = ? WHERE device_asset_id = ?;',
+    [sha256, fileSizeBytes, Date.now(), deviceAssetId]
   );
 }
 

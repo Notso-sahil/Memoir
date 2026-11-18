@@ -64,7 +64,7 @@ export async function computeAssetSha256(asset: LocalAssetLedgerRow): Promise<{ 
   const hash = bufferToHex(hashBuffer);
   const sizeBytes = buffer.byteLength;
 
-  await updateAssetSha256(asset.device_asset_id, hash);
+  await updateAssetSha256(asset.device_asset_id, hash, sizeBytes);
   return { hash, sizeBytes };
 }
 

@@ -12,11 +12,15 @@
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Memoir needs access to your photos and videos to back them up securely to your family SSD.",
         "NSLocalNetworkUsageDescription": "Memoir discovers and connects to your local family SSD vault on your home network or hotspot.",
-        "NSBonjourServices": ["_memoir._tcp"]
+        "NSBonjourServices": ["_memoir._tcp"],
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
       }
     },
     "android": {
       "package": "com.sahil.memoir",
+      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#121212",
         "foregroundImage": "./assets/android-icon-foreground.png",
