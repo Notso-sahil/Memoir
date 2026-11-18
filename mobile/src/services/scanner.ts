@@ -138,13 +138,17 @@ export async function runIncrementalMediaScan(onProgress?: ScanProgressCallback)
           } else if (existing.manual_override === 'FORCE_EXCLUDE') {
             syncState = 'EXCLUDED_LOCAL';
           } else {
-            // Check album inclusion
-            const isAlbumIncluded = albumInclusionMap.get(asset.albumId ?? '') ?? false;
+            // Check album inclusion (default unmapped camera roll to included)
+            const isAlbumIncluded = asset.albumId && albumInclusionMap.has(asset.albumId)
+              ? albumInclusionMap.get(asset.albumId)!
+              : true;
             syncState = isAlbumIncluded ? 'PENDING_SYNC' : 'EXCLUDED_LOCAL';
           }
         } else {
-          // Brand new asset: evaluate parent album rule
-          const isAlbumIncluded = albumInclusionMap.get(asset.albumId ?? '') ?? false;
+          // Brand new asset: evaluate parent album rule (default unmapped camera roll to included)
+          const isAlbumIncluded = asset.albumId && albumInclusionMap.has(asset.albumId)
+            ? albumInclusionMap.get(asset.albumId)!
+            : true;
           syncState = isAlbumIncluded ? 'PENDING_SYNC' : 'EXCLUDED_LOCAL';
         }
 

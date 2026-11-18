@@ -10,6 +10,7 @@
  */
 
 import { Image } from 'expo-image';
+import { File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import React, { useState } from 'react';
@@ -128,7 +129,16 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
     setIsDownloading(true);
     try {
       const downloadUrl = `${serverBaseUrl}/api/v1/media/original/${asset.server_asset_id}`;
-      await MediaLibrary.saveToLibraryAsync(downloadUrl);
+      const ext = asset.media_type === 'VIDEO' ? 'mp4' : 'jpg';
+      const cleanFilename = asset.filename ? asset.filename : `memoir_${asset.server_asset_id}.${ext}`;
+      const targetFile = new File(Paths.cache, cleanFilename);
+
+      await File.downloadFileAsync(downloadUrl, targetFile, {
+        headers: { Authorization: `Bearer ${token}` },
+        idempotent: true,
+      });
+
+      await MediaLibrary.saveToLibraryAsync(targetFile.uri);
       Alert.alert('Saved', 'Original photo has been restored to your phone gallery!');
       if (onAssetUpdated) onAssetUpdated();
     } catch (err: any) {
