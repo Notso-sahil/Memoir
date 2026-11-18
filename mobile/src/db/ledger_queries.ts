@@ -31,7 +31,7 @@ export async function upsertDiscoveredAsset(asset: LocalAssetLedgerRow): Promise
 
   // Check if asset already exists in local ledger
   const existing = await db.getFirstAsync<LocalAssetLedgerRow>(
-    'SELECT sync_state, manual_override, server_asset_id, thumbhash, local_uri FROM local_asset_ledger WHERE device_asset_id = ?;',
+    'SELECT sync_state, manual_override, server_asset_id, thumbhash, local_uri, is_shared, shared_album_item_id FROM local_asset_ledger WHERE device_asset_id = ?;',
     [asset.device_asset_id]
   );
 
@@ -41,8 +41,9 @@ export async function upsertDiscoveredAsset(asset: LocalAssetLedgerRow): Promise
       `INSERT INTO local_asset_ledger (
         device_asset_id, sha256_hash, quick_signature, album_id, media_type,
         filename, file_size_bytes, captured_at, duration_seconds, sync_state,
-        manual_override, server_asset_id, thumbhash, local_uri, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        manual_override, server_asset_id, thumbhash, local_uri, is_shared,
+        shared_album_item_id, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
         asset.device_asset_id,
         asset.sha256_hash ?? null,
@@ -58,6 +59,8 @@ export async function upsertDiscoveredAsset(asset: LocalAssetLedgerRow): Promise
         asset.server_asset_id ?? null,
         asset.thumbhash ?? null,
         asset.local_uri ?? null,
+        asset.is_shared ?? 0,
+        asset.shared_album_item_id ?? null,
         Date.now(),
       ]
     );
@@ -280,6 +283,34 @@ export async function getSyncedAssetsEligibleForFreeSpace(): Promise<LocalAssetL
   return await db.getAllAsync<LocalAssetLedgerRow>(
     `SELECT * FROM local_asset_ledger
      WHERE sync_state = 'SYNCED_BOTH' AND local_uri IS NOT NULL AND server_asset_id IS NOT NULL;`
+  );
+}
+
+/**
+ * Updates an asset's shared status in the local client ledger.
+ */
+export async function updateAssetShareStatus(
+  deviceAssetId: string,
+  isShared: boolean,
+  sharedAlbumItemId?: string | null
+): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    'UPDATE local_asset_ledger SET is_shared = ?, shared_album_item_id = ?, updated_at = ? WHERE device_asset_id = ?;',
+    [isShared ? 1 : 0, sharedAlbumItemId ?? null, Date.now(), deviceAssetId]
+  );
+}
+
+/**
+ * Returns all assets that have been shared to the Shared Album.
+ */
+export async function getSharedAssets(limit: number = 200): Promise<LocalAssetLedgerRow[]> {
+  const db = await getClientDatabase();
+  return await db.getAllAsync<LocalAssetLedgerRow>(
+    `SELECT * FROM local_asset_ledger
+     WHERE is_shared = 1 AND sync_state != 'SERVER_TRASHED'
+     ORDER BY captured_at DESC LIMIT ?;`,
+    [limit]
   );
 }
 

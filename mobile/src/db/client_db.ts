@@ -8,7 +8,7 @@
 import * as SQLite from 'expo-sqlite';
 
 export const CLIENT_DB_NAME = 'memoir_client_ledger.db';
-const CURRENT_SCHEMA_VERSION = 1;
+const CURRENT_SCHEMA_VERSION = 2;
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
 
@@ -102,6 +102,16 @@ async function runClientMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
       );
 
       PRAGMA user_version = 1;
+    `);
+  }
+
+  if (currentVersion < 2) {
+    // Migration 2: Private Folders & Shared Albums
+    await db.execAsync(`
+      ALTER TABLE local_asset_ledger ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE local_asset_ledger ADD COLUMN shared_album_item_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_ledger_shared ON local_asset_ledger(is_shared);
+      PRAGMA user_version = 2;
     `);
   }
 }

@@ -115,15 +115,17 @@ def seed_user(
         cursor.execute("SELECT id FROM users WHERE username = ?;", (username,))
         row = cursor.fetchone()
 
+        folder_name = username.lower().strip()
         if row:
             user_id = row["id"]
             cursor.execute(
                 """
                 UPDATE users
-                SET display_name = ?, password_hash = ?, storage_quota_bytes = ?
+                SET display_name = ?, password_hash = ?, storage_quota_bytes = ?,
+                    folder_name = CASE WHEN folder_name = '' THEN ? ELSE folder_name END
                 WHERE id = ?;
                 """,
-                (display_name, hashed, storage_quota_bytes, user_id),
+                (display_name, hashed, storage_quota_bytes, folder_name, user_id),
             )
             conn.commit()
             logger.info("Updated existing user '%s' (%s).", username, user_id)
@@ -132,10 +134,10 @@ def seed_user(
             user_id = f"u{uuid.uuid4()}"
             cursor.execute(
                 """
-                INSERT INTO users (id, username, display_name, password_hash, storage_quota_bytes, created_at)
-                VALUES (?, ?, ?, ?, ?, ?);
+                INSERT INTO users (id, username, display_name, folder_name, password_hash, storage_quota_bytes, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?);
                 """,
-                (user_id, username, display_name, hashed, storage_quota_bytes, now_iso),
+                (user_id, username, display_name, folder_name, hashed, storage_quota_bytes, now_iso),
             )
             conn.commit()
             logger.info("Created new user '%s' (%s).", username, user_id)

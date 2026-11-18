@@ -219,6 +219,8 @@ export interface LocalAssetLedgerRow {
   server_asset_id: string | null;
   thumbhash: string | null;
   local_uri: string | null;
+  is_shared?: number; // 0 = private, 1 = shared in shared album
+  shared_album_item_id?: string | null;
   updated_at: number;
 }
 

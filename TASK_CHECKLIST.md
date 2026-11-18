@@ -210,7 +210,7 @@
 
 ---
 
-- [ ] **Step 6.1: Database Schema v2 — `folder_name`, `is_shared`, `shared_album_items`**
+- [x] **Step 6.1: Database Schema v2 — `folder_name`, `is_shared`, `shared_album_items`**
   * **Files:** `backend/app/database.py`, `mobile/src/db/client_db.ts`, `mobile/src/db/ledger_queries.ts`
   * **Action (server):**
     1. Bump `TARGET_SCHEMA_VERSION` from `1` → `2`.

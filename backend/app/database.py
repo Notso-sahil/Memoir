@@ -10,7 +10,7 @@ from app.config import get_settings
 
 logger = logging.getLogger("memoir.database")
 
-TARGET_SCHEMA_VERSION = 1
+TARGET_SCHEMA_VERSION = 2
 
 MIGRATION_V1_SQL = """
 -- Memoir Server Schema Version 1
@@ -106,6 +106,32 @@ CREATE TABLE IF NOT EXISTS upload_sessions (
 CREATE INDEX IF NOT EXISTS idx_upload_sessions_user_status ON upload_sessions(user_id, status);
 """
 
+MIGRATION_V2_SQL = """
+-- Memoir Server Schema Version 2: Private Folders & Shared Albums
+ALTER TABLE users ADD COLUMN folder_name TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE media_assets ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media_assets ADD COLUMN shared_at TEXT;
+CREATE INDEX IF NOT EXISTS idx_media_is_shared ON media_assets(is_shared);
+
+CREATE TABLE IF NOT EXISTS shared_album_items (
+    id TEXT PRIMARY KEY,
+    media_asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+    shared_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    shared_at TEXT NOT NULL,
+    is_removed INTEGER NOT NULL DEFAULT 0,
+    removed_at TEXT,
+    removed_by_user_id TEXT REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_shared_album_active ON shared_album_items(is_removed, shared_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shared_album_asset ON shared_album_items(media_asset_id);
+CREATE INDEX IF NOT EXISTS idx_shared_album_user ON shared_album_items(shared_by_user_id);
+
+-- One-time backfill: set folder_name for existing users
+UPDATE users SET folder_name = username WHERE folder_name = '' OR folder_name IS NULL;
+"""
+
 
 def _configure_connection(conn: sqlite3.Connection) -> None:
     """Enforces Memoir WAL high-concurrency connection pragmas."""
@@ -154,6 +180,14 @@ def run_migrations(db_path: Path | None = None) -> int:
             conn.commit()
             current_version = 1
             logger.info("Database successfully migrated to version 1.")
+
+        if current_version < 2:
+            logger.info("Migrating Memoir database from version %d to 2...", current_version)
+            cursor.executescript(MIGRATION_V2_SQL)
+            cursor.execute("PRAGMA user_version = 2;")
+            conn.commit()
+            current_version = 2
+            logger.info("Database successfully migrated to version 2.")
         else:
             logger.debug("Database schema version is up to date (%d).", current_version)
 
