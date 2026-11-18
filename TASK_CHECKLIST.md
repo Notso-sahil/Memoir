@@ -226,7 +226,7 @@
   * **Verification Gate:** Migration runs against existing DB without error; `PRAGMA user_version` returns `2`; all $12$ existing backend `pytest` tests still pass.
   * **Git Checkpoint:** `git commit -m "feat(step-6.1): schema v2 — folder_name, is_shared, shared_album_items table"` + `git tag step-6.1`
 
-- [ ] **Step 6.2: Backend v2 — Users, Shared Album Endpoints & Cross-User Auth**
+- [x] **Step 6.2: Backend v2 — Users, Shared Album Endpoints & Cross-User Auth**
   * **Files:** `backend/app/schemas.py`, `backend/app/routers/users.py` (new), `backend/app/routers/shared_album.py` (new), `backend/app/routers/upload.py`, `backend/app/routers/media.py`, `backend/app/main.py`, `backend/tests/test_shared_album.py` (new)
   * **Action (new schemas):** Add `UserProfileResponse`, `UpdateProfileRequest`, `SharedAlbumItem`, `SharedAlbumResponse`, `ShareAssetResponse`.
   * **Action (new endpoints):**

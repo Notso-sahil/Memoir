@@ -221,3 +221,48 @@ class TimelineResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
     items: list[TimelineItem]
     next_cursor: str | None = None
+
+
+# Profile & User Schemas
+class UserProfileResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str
+    username: str
+    display_name: str
+    folder_name: str
+    created_at: str
+
+
+class UpdateProfileRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    display_name: str = Field(min_length=1, max_length=50)
+
+
+# Shared Album Schemas
+class SharedAlbumItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    shared_item_id: str
+    asset_id: str
+    media_type: MediaType
+    thumbhash: str
+    captured_at: str
+    duration_seconds: float = 0.0
+    location_city: str | None = None
+    shared_by_user_id: str
+    shared_by_display_name: str
+    shared_by_folder_name: str
+    shared_at: str
+    is_removed: int = 0
+
+
+class SharedAlbumResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    items: list[SharedAlbumItem]
+    next_cursor: str | None = None
+
+
+class ShareAssetResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    shared_item_id: str
+    asset_id: str
+    shared_at: str

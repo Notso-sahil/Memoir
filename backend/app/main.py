@@ -12,7 +12,7 @@ from app.auth import seed_user
 from app.config import get_settings
 from app.database import checkpoint_wal, get_db_connection, run_migrations
 from app.mdns_service import start_mdns_broadcaster, stop_mdns_broadcaster
-from app.routers import auth_routes, media, sync, system, upload
+from app.routers import auth_routes, media, shared_album, sync, system, upload, users
 from app.workers import shutdown_process_pool
 
 # Configure logging
@@ -90,6 +90,8 @@ async def custom_http_exception_handler(request: Request, exc: HTTPException) ->
 # Register all API routers
 app.include_router(system.router)
 app.include_router(auth_routes.router)
+app.include_router(users.router)
 app.include_router(sync.router)
 app.include_router(upload.router)
 app.include_router(media.router)
+app.include_router(shared_album.router)

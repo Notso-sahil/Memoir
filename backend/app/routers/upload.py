@@ -237,7 +237,7 @@ async def complete_upload(
             detail={"error_code": "CHECKSUM_MISMATCH", "message": "Assembled file checksum failed.", "recoverable": False},
         )
 
-    # Determine storage path: storage/user_{id}/YYYY/MM/{filename}
+    # Determine storage path: storage/{folder_name}/YYYY/MM/{filename}
     captured_at = session["captured_at"]
     try:
         dt = datetime.fromisoformat(captured_at)
@@ -247,7 +247,18 @@ async def complete_upload(
     year_str = f"{dt.year:04d}"
     month_str = f"{dt.month:02d}"
 
-    user_storage_dir = settings.STORAGE_DIR / f"user_{user_id}" / year_str / month_str
+    # Resolve folder_name for the user (named private folder)
+    with get_db_connection() as conn:
+        c_u = conn.cursor()
+        c_u.execute("SELECT folder_name, username FROM users WHERE id = ?;", (user_id,))
+        u_row = c_u.fetchone()
+        user_folder = (
+            u_row["folder_name"]
+            if u_row and u_row["folder_name"]
+            else (u_row["username"].lower() if u_row else f"user_{user_id}")
+        )
+
+    user_storage_dir = settings.STORAGE_DIR / user_folder / year_str / month_str
     user_storage_dir.mkdir(parents=True, exist_ok=True)
 
     filename = Path(session["original_filename"]).name

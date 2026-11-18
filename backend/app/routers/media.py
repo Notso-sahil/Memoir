@@ -87,13 +87,27 @@ async def get_thumbnail(
     current_user: CurrentUser,
     if_none_match: str | None = Header(default=None),
 ) -> Response:
-    """Streams 400px WebP thumbnail with HTTP 304 ETag caching."""
+    """Streams 400px WebP thumbnail with HTTP 304 ETag caching. Allows cross-user access if shared."""
     settings = get_settings()
 
     with get_db_connection() as conn:
         c = conn.cursor()
-        c.execute("SELECT thumb_rel_path, sha256_hash FROM media_assets WHERE id = ? AND user_id = ?;", (asset_id, current_user.sub))
+        c.execute(
+            "SELECT thumb_rel_path, sha256_hash, user_id, is_shared FROM media_assets WHERE id = ? AND is_trashed = 0;",
+            (asset_id,),
+        )
         row = c.fetchone()
+
+        if row and row["user_id"] != current_user.sub:
+            if row["is_shared"] != 1:
+                row = None
+            else:
+                c.execute(
+                    "SELECT 1 FROM shared_album_items WHERE media_asset_id = ? AND is_removed = 0;",
+                    (asset_id,),
+                )
+                if not c.fetchone():
+                    row = None
 
     if not row or not row["thumb_rel_path"]:
         raise HTTPException(
@@ -128,13 +142,28 @@ async def get_original(
     """
     Streams full-resolution photo or 4K video from SSD.
     Supports HTTP 206 Partial Content byte-range requests for instant video scrubbing.
+    Allows cross-user access for assets shared in the shared album.
     """
     settings = get_settings()
 
     with get_db_connection() as conn:
         c = conn.cursor()
-        c.execute("SELECT disk_rel_path, mime_type, original_filename FROM media_assets WHERE id = ? AND user_id = ?;", (asset_id, current_user.sub))
+        c.execute(
+            "SELECT disk_rel_path, mime_type, original_filename, user_id, is_shared FROM media_assets WHERE id = ? AND is_trashed = 0;",
+            (asset_id,),
+        )
         row = c.fetchone()
+
+        if row and row["user_id"] != current_user.sub:
+            if row["is_shared"] != 1:
+                row = None
+            else:
+                c.execute(
+                    "SELECT 1 FROM shared_album_items WHERE media_asset_id = ? AND is_removed = 0;",
+                    (asset_id,),
+                )
+                if not c.fetchone():
+                    row = None
 
     if not row or not row["disk_rel_path"]:
         raise HTTPException(
