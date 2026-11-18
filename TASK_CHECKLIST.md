@@ -176,7 +176,7 @@
   * **Verification Gate:** `npx tsc --noEmit` passes; `python -m py_compile backend/app/routers/media.py`; `ruff check backend/` — 0 warnings.
   * **Git Checkpoint:** `git commit -m "fix(step-5.2): oom chunk streaming, scanner batch tx, async iter_bytes, chunk retry"` + `git tag step-5.2`
 
-- [ ] **Step 5.3: UX & Feature Gaps — Login Screen, Video Playback, GeoNames Data**
+- [x] **Step 5.3: UX & Feature Gaps — Login Screen, Video Playback, GeoNames Data**
   * **Files:** `mobile/src/screens/LoginScreen.tsx` (new), `mobile/src/screens/MediaViewerModal.tsx`, `mobile/App.tsx`, `backend/app/workers/geo_resolver.py`, `D:\Memoir_SSD\config\geonames_offline.csv`
   * **Action:**
     1. `LoginScreen.tsx`: New screen shown on first launch (no stored JWT). Username + password inputs, "Connect to Vault" button calls `POST /api/v1/auth/login`, stores JWT in `expo-secure-store`, navigates to main tabs on success.

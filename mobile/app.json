@@ -12,7 +12,9 @@
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Memoir needs access to your photos and videos to back them up securely to your family SSD.",
         "NSLocalNetworkUsageDescription": "Memoir discovers and connects to your local family SSD vault on your home network or hotspot.",
-        "NSBonjourServices": ["_memoir._tcp"],
+        "NSBonjourServices": [
+          "_memoir._tcp"
+        ],
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         }
@@ -52,7 +54,9 @@
           "photosPermission": "Allow Memoir to access your photos for private SSD backup.",
           "savePhotosPermission": "Allow Memoir to save photos to your library."
         }
-      ]
+      ],
+      "expo-video",
+      "expo-secure-store"
     ]
   }
 }

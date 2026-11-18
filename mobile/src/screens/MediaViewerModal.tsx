@@ -11,6 +11,7 @@
 
 import { Image } from 'expo-image';
 import * as MediaLibrary from 'expo-media-library/legacy';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -33,6 +34,30 @@ interface MediaViewerModalProps {
   onClose: () => void;
   onAssetUpdated?: () => void;
 }
+
+const VideoPlayerView: React.FC<{ uri: string; token?: string; style: any }> = ({
+  uri,
+  token,
+  style,
+}) => {
+  const videoSource = {
+    uri,
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  };
+  const player = useVideoPlayer(videoSource, (p) => {
+    p.loop = false;
+    p.play();
+  });
+
+  return (
+    <VideoView
+      player={player}
+      style={style}
+      nativeControls
+      contentFit="contain"
+    />
+  );
+};
 
 export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
   visible,
@@ -173,16 +198,20 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
         {/* Media Content */}
         <View style={styles.mediaContainer}>
           {mediaUri ? (
-            <Image
-              source={{
-                uri: mediaUri,
-                headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-              }}
-              placeholder={asset.thumbhash ? { thumbhash: asset.thumbhash } : undefined}
-              style={styles.fullImage}
-              contentFit="contain"
-              transition={200}
-            />
+            asset.media_type === 'VIDEO' ? (
+              <VideoPlayerView uri={mediaUri} token={token} style={styles.fullImage} />
+            ) : (
+              <Image
+                source={{
+                  uri: mediaUri,
+                  headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+                }}
+                placeholder={asset.thumbhash ? { thumbhash: asset.thumbhash } : undefined}
+                style={styles.fullImage}
+                contentFit="contain"
+                transition={200}
+              />
+            )
           ) : (
             <View style={styles.placeholderContainer}>
               <Text style={styles.placeholderText}>No preview available</Text>

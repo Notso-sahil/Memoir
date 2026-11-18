@@ -9,6 +9,7 @@
  */
 
 import { StatusBar } from 'expo-status-bar';
+import * as SecureStore from 'expo-secure-store';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -21,6 +22,11 @@ import {
 } from 'react-native';
 import { getClientDatabase } from './src/db/client_db';
 import { AlbumsRuleScreen } from './src/screens/AlbumsRuleScreen';
+import {
+  LoginScreen,
+  SECURE_STORE_SERVER_URL_KEY,
+  SECURE_STORE_TOKEN_KEY,
+} from './src/screens/LoginScreen';
 import { MediaViewerModal } from './src/screens/MediaViewerModal';
 import { NetworkSetupScreen } from './src/screens/NetworkSetupScreen';
 import { SyncConsoleScreen } from './src/screens/SyncConsoleScreen';
@@ -55,31 +61,18 @@ export default function App() {
 
         // 3. Auto-discover Memoir server on LAN in background
         const discovered = await discoverMemoirServer();
-        if (isMounted && discovered) {
-          setServerBaseUrl(discovered.baseUrl);
-          // Auto-login to obtain fresh JWT token
-          try {
-            const loginRes = await fetch(`${discovered.baseUrl}/api/v1/auth/login`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                username: 'sahil',
-                password: 'PlaintextPasswordOverLocalLAN',
-                device_id: deviceId,
-                device_name: Platform.OS === 'ios' ? "Sahil's iPhone" : "Sahil's Android",
-                os_type: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
-                app_version: '1.0.0',
-              }),
-            });
+        let activeServer = discovered?.baseUrl || '';
+        if (isMounted && activeServer) {
+          setServerBaseUrl(activeServer);
+        }
 
-            if (loginRes.ok) {
-              const loginData = await loginRes.json();
-              if (isMounted && loginData.access_token) {
-                setToken(loginData.access_token);
-              }
-            }
-          } catch {
-            // Auto-login failed; will retry in Network screen
+        // 4. Check for persisted auth session in SecureStore
+        const savedToken = await SecureStore.getItemAsync(SECURE_STORE_TOKEN_KEY);
+        const savedServer = await SecureStore.getItemAsync(SECURE_STORE_SERVER_URL_KEY);
+        if (isMounted && savedToken) {
+          setToken(savedToken);
+          if (savedServer && !activeServer) {
+            setServerBaseUrl(savedServer);
           }
         }
       } catch {
@@ -106,6 +99,20 @@ export default function App() {
         <Text style={styles.loadingTitle}>Opening Memoir...</Text>
         <Text style={styles.loadingSubtitle}>Air-Gapped Private Family Vault</Text>
       </SafeAreaView>
+    );
+  }
+
+  // If not authenticated, present the Multi-User Login Screen
+  if (!token) {
+    return (
+      <LoginScreen
+        initialServerUrl={serverBaseUrl}
+        deviceId={deviceId}
+        onLoginSuccess={(accessToken, url) => {
+          setToken(accessToken);
+          setServerBaseUrl(url);
+        }}
+      />
     );
   }
 
