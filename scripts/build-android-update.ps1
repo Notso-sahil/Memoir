@@ -116,13 +116,27 @@ $outputApk = Join-Path $releasesDir "memoir-latest.apk"
 $apkBuilt = $false
 
 if (-not $SkipBuild) {
-    $gradlew = Join-Path $PSScriptRoot "..\mobile\android\gradlew.bat"
+    $androidDir = Join-Path $PSScriptRoot "..\mobile\android"
+    $gradlew = Join-Path $androidDir "gradlew.bat"
+
+    if (-not (Test-Path $gradlew)) {
+        Write-Host "[4/6] Android native project not present. Running expo prebuild..." -ForegroundColor Cyan
+        Push-Location (Join-Path $PSScriptRoot "..\mobile")
+        try {
+            & npx expo prebuild --platform android --no-install
+        } catch {
+            Write-Warning "expo prebuild encountered an error: $_"
+        } finally {
+            Pop-Location
+        }
+    }
+
     if (Test-Path $gradlew) {
         Write-Host "[4/6] Compiling release APK with Gradle..." -ForegroundColor Cyan
-        Push-Location (Join-Path $PSScriptRoot "..\mobile\android")
+        Push-Location $androidDir
         try {
             & .\gradlew.bat assembleRelease
-            $builtApk = Join-Path $PSScriptRoot "..\mobile\android\app\build\outputs\apk\release\app-release.apk"
+            $builtApk = Join-Path $androidDir "app\build\outputs\apk\release\app-release.apk"
             if (Test-Path $builtApk) {
                 Copy-Item -Path $builtApk -Destination $outputApk -Force
                 $apkBuilt = $true
@@ -131,7 +145,7 @@ if (-not $SkipBuild) {
             Pop-Location
         }
     } else {
-        Write-Warning "Android native project not prebuilt. Skipping Gradle build. (Use --SkipBuild to generate manifest for simulated releases)"
+        Write-Warning "Android native project not prebuilt. Skipping Gradle build. (Use -SkipBuild to generate manifest for simulated releases)"
     }
 }
 

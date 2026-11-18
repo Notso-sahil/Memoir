@@ -12,7 +12,7 @@ import * as MediaLibrary from 'expo-media-library/legacy';
 import { getSyncedAssetsEligibleForFreeSpace, markAssetArchivedServerOnly } from '../db/ledger_queries';
 import { DeviceOS, DeviceStatusUpdateRequest, DeviceStatusUpdateResponse, LocalAssetLedgerRow } from '../types/contracts';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '2.1.0';
 
 export interface SpaceFreerPreview {
   eligibleCount: number;

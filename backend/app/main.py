@@ -56,7 +56,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 app = FastAPI(
     title="Memoir API",
-    version="1.0.0",
+    version="2.1.0",
     description="Air-Gapped Multi-Network Family Photo & Video Backup Backend",
     lifespan=lifespan,
 )

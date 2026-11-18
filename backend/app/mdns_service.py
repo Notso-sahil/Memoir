@@ -62,7 +62,7 @@ def start_mdns_broadcaster() -> None:
         "server_name": settings.SERVER_NAME,
         "api_port": str(settings.API_PORT),
         "expo_port": str(settings.EXPO_PORT),
-        "version": "1.0.0",
+        "version": "2.1.0",
     }
 
     for ip in ips:

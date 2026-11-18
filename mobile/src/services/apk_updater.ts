@@ -13,7 +13,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { Platform } from 'react-native';
 import { SystemVersionResponse } from '../types/contracts';
 
-export const CURRENT_APP_VERSION = '1.0.0';
+export const CURRENT_APP_VERSION = '2.1.0';
 
 export interface UpdateCheckResult {
   hasUpdate: boolean;

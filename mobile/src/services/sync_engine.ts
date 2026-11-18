@@ -37,7 +37,7 @@ import {
   UploadInitResponse,
 } from '../types/contracts';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '2.1.0';
 const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MB
 
 export type SyncProgressCallback = (progress: SyncProgressUpdate) => void;

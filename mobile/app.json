@@ -2,7 +2,7 @@
   "expo": {
     "name": "Memoir",
     "slug": "memoir",
-    "version": "1.0.0",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -22,6 +22,7 @@
     },
     "android": {
       "package": "com.sahil.memoir",
+      "versionCode": 3,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#121212",

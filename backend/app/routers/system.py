@@ -65,13 +65,13 @@ async def get_version() -> SystemVersionResponse:
     # Default baseline if manifest absent
     apk_file = settings.RELEASES_DIR / "memoir-latest.apk"
     return SystemVersionResponse(
-        latest_apk_version="1.0.0",
-        min_required_version="1.0.0",
+        latest_apk_version="2.1.0",
+        min_required_version="2.1.0",
         force_update=False,
         apk_available=apk_file.exists(),
         apk_sha256="",
         apk_size_bytes=apk_file.stat().st_size if apk_file.exists() else 0,
-        changelog="Initial Memoir release",
+        changelog="Memoir v2.1.0: Production Ready Family Vault",
     )
 
 
