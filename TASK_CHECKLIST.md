@@ -333,3 +333,53 @@
     7. Push all branches and tags to `ssd-backup`.
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.0 — production ready air-gapped family vault"` + `git tag v2.1.0`
+
+---
+
+## PHASE 8: Host Launcher Fixes, Process Lifecycle & UTF-8 Robustness (v2.1.1)
+
+- [x] **Step 8.1: Host Launcher Hardening & Windows Expo Process Launch**
+  * **Files:** `scripts/start-vault.ps1`
+  * **Action:**
+    1. Scope Windows Defender Firewall outbound block rule to `-RemoteAddress "Internet"` so loopback (`127.0.0.1`), private LANs, and mDNS multicast are not blocked.
+    2. Add pre-launch port check on ports `8443` and `8082` to automatically terminate stale instances.
+    3. Redirect FastAPI stdout/stderr to `D:\Memoir_SSD\staging\fastapi.log` and `fastapi_err.log`.
+    4. Extend health check handshake to 15 seconds with early exit detection (`$fastapiProcess.HasExited`).
+    5. Resolve `npx.cmd` and launch Expo via `cmd.exe /c npx.cmd expo start --lan --offline --port $ExpoPort`.
+    6. Persist PIDs immediately into `staging/server_pids.json`.
+  * **Verification Gate:** PowerShell AST check; dry-run validation confirming command structure.
+  * **Git Checkpoint:** `git commit -m "feat(step-8.1): host launcher hardening, firewall internet scoping, and windows expo process launch"` + `git tag step-8.1`
+
+- [ ] **Step 8.2: Graceful Process Tree Teardown & Port Fallback**
+  * **Files:** `scripts/stop-vault.ps1`
+  * **Action:**
+    1. Terminate Expo process tree using `taskkill /PID $pids.expo_pid /T /F` so `node.exe` is killed alongside `cmd.exe`.
+    2. Add port check fallback querying `Get-NetTCPConnection` on ports `8443` and `8082` to clean up any orphaned server processes even if `server_pids.json` was missing.
+  * **Verification Gate:** PowerShell AST check; simulated process cleanup check.
+  * **Git Checkpoint:** `git commit -m "feat(step-8.2): process tree teardown and port fallback in stop-vault.ps1"` + `git tag step-8.2`
+
+- [ ] **Step 8.3: UTF-8-SIG Character Encoding Hardening in Backend**
+  * **Files:** `backend/app/config.py`, `backend/app/routers/system.py`, `backend/app/workers/geo_resolver.py`, `backend/app/routers/sync.py`
+  * **Action:** Change file readers from `encoding="utf-8"` to `encoding="utf-8-sig"` to prevent `JSONDecodeError` and corrupt column names when loading files written with a Windows PowerShell UTF-8 BOM.
+  * **Verification Gate:** `python -m compileall backend/app`; `ruff check backend/`; unit test verifying JSON/CSV parsing with UTF-8 BOM.
+  * **Git Checkpoint:** `git commit -m "fix(step-8.3): utf-8-sig character encoding hardening across backend readers"` + `git tag step-8.3`
+
+- [ ] **Step 8.4: CLI Parameter Escaping & Initial Version Alignment**
+  * **Files:** `scripts/add-family-member.ps1`, `scripts/init-ssd.ps1`
+  * **Action:**
+    1. Pass arguments via `sys.argv` to `python.exe -c` in `add-family-member.ps1` to prevent code injection or syntax errors when passwords or display names contain quotes, apostrophes, or backslashes.
+    2. Update initial manifest version in `init-ssd.ps1` to `"2.1.0"`.
+  * **Verification Gate:** PowerShell AST check on both scripts; test execution with special character password.
+  * **Git Checkpoint:** `git commit -m "fix(step-8.4): sys.argv parameter escaping in add-family-member.ps1 and version alignment in init-ssd.ps1"` + `git tag step-8.4`
+
+- [ ] **Step 8.5: Full-System Verification & v2.1.1 Release Tag**
+  * **Action:**
+    1. `pytest backend/tests/ -v` — all tests pass.
+    2. `npx tsc --noEmit` — 0 errors.
+    3. `ruff check backend/` — all checks pass.
+    4. `python -m compileall backend/app` — OK.
+    5. PowerShell AST check on all `scripts/*.ps1`.
+    6. `git status` — working tree 100% clean.
+    7. Push all branches and tags to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.1 — hardened host launcher, process safety, and utf-8 resilience"` + `git tag v2.1.1`

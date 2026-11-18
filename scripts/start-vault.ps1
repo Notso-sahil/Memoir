@@ -96,10 +96,11 @@ if ($SkipFirewall) {
         # Remove any stale previous rule
         Remove-NetFirewallRule -DisplayName $firewallRuleName -ErrorAction SilentlyContinue | Out-Null
 
-        # Block all outbound internet traffic from python.exe
+        # Block all outbound internet traffic from python.exe (scoped to Internet only)
         New-NetFirewallRule -DisplayName $firewallRuleName `
             -Direction Outbound `
             -Program $pythonExe `
+            -RemoteAddress "Internet" `
             -Action Block `
             -Description "Memoir zero-cloud enforcement: blocks Python from contacting external WAN." `
             -ErrorAction Stop | Out-Null
@@ -134,27 +135,70 @@ if ($DryRun) {
 }
 
 # 6. Start Services
-$pidFile = Join-Path $ssdRoot "staging\server_pids.json"
+$stagingDir = Join-Path $ssdRoot "staging"
+if (-not (Test-Path $stagingDir)) {
+    New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
+}
+$pidFile = Join-Path $stagingDir "server_pids.json"
 $pids = @{}
+
+# Pre-flight: Reclaim ports if held by stale/lingering processes from previous sessions
+$portInUse = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+if ($portInUse) {
+    $stalePids = $portInUse.OwningProcess | Select-Object -Unique
+    Write-Warning "  [WARN] Port $Port is currently held by PID: $($stalePids -join ', '). Reclaiming port..."
+    foreach ($p in $stalePids) {
+        Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+    }
+    Start-Sleep -Milliseconds 600
+}
+
+if (-not $SkipExpo) {
+    $expoInUse = Get-NetTCPConnection -LocalPort $ExpoPort -State Listen -ErrorAction SilentlyContinue
+    if ($expoInUse) {
+        $staleExpoPids = $expoInUse.OwningProcess | Select-Object -Unique
+        Write-Warning "  [WARN] Port $ExpoPort is currently held by PID: $($staleExpoPids -join ', '). Reclaiming port..."
+        foreach ($p in $staleExpoPids) {
+            & taskkill /PID $p /T /F 2>$null | Out-Null
+            Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+        }
+        Start-Sleep -Milliseconds 600
+    }
+}
 
 # Start FastAPI Backend
 Write-Host "`nStarting FastAPI backend on port $Port..." -ForegroundColor Cyan
 $backendDir = Join-Path (Split-Path -Parent $PSScriptRoot) "backend"
 
 if (Test-Path (Join-Path $backendDir "app\main.py")) {
+    $fastapiOutLog = Join-Path $stagingDir "fastapi.log"
+    $fastapiErrLog = Join-Path $stagingDir "fastapi_err.log"
+
     $fastapiProcess = Start-Process -FilePath $pythonExe `
         -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "$Port" `
         -WorkingDirectory $backendDir `
+        -RedirectStandardOutput $fastapiOutLog `
+        -RedirectStandardError $fastapiErrLog `
         -PassThru
 
     $pids["fastapi_pid"] = $fastapiProcess.Id
+    # Persist PID immediately so stop-vault.ps1 can find it even if subsequent steps fail
+    $pids | ConvertTo-Json | Set-Content -Path $pidFile -Encoding UTF8
     Write-Host "  [OK] FastAPI running (PID: $($fastapiProcess.Id))" -ForegroundColor Green
 
-    # Automated Health-Check Handshake
+    # Automated Health-Check Handshake (up to 15 seconds with early exit detection)
     Write-Host "  Verifying FastAPI backend health..." -ForegroundColor DarkGray
     $healthy = $false
-    for ($i = 1; $i -le 5; $i++) {
+    for ($i = 1; $i -le 15; $i++) {
         Start-Sleep -Seconds 1
+        if ($fastapiProcess.HasExited) {
+            Write-Warning "  [FAIL] FastAPI process exited prematurely with code $($fastapiProcess.ExitCode)."
+            if (Test-Path $fastapiErrLog) {
+                Write-Host "  Recent error output from ${fastapiErrLog}:" -ForegroundColor Red
+                Get-Content $fastapiErrLog -Tail 15 | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+            }
+            break
+        }
         try {
             $pingRes = Invoke-RestMethod -Uri "http://127.0.0.1:${Port}/api/v1/system/ping" -TimeoutSec 2 -ErrorAction Stop
             if ($pingRes.status -eq "ONLINE") {
@@ -162,13 +206,13 @@ if (Test-Path (Join-Path $backendDir "app\main.py")) {
                 break
             }
         } catch {
-            # Waiting for uvicorn to bind
+            # Waiting for uvicorn to bind and complete startup migrations
         }
     }
     if ($healthy) {
         Write-Host "  [OK] FastAPI health check verified (status: ONLINE)" -ForegroundColor Green
     } else {
-        Write-Warning "  [WARN] FastAPI did not respond to ping within 5 seconds. Check console logs if server fails to accept connections."
+        Write-Warning "  [WARN] FastAPI did not respond to ping within 15 seconds. Diagnostic log: $fastapiErrLog"
     }
 } else {
     Write-Warning "  Backend scaffold not yet present at backend/app/main.py (Phase 2)."
@@ -179,19 +223,25 @@ if (-not $SkipExpo) {
     $mobileDir = Join-Path (Split-Path -Parent $PSScriptRoot) "mobile"
     if (Test-Path (Join-Path $mobileDir "package.json")) {
         Write-Host "`nStarting Expo Metro server on port $ExpoPort (--lan --offline)..." -ForegroundColor Cyan
-        $expoProcess = Start-Process -FilePath "npx" `
-            -ArgumentList "expo", "start", "--lan", "--offline", "--port", "$ExpoPort" `
+
+        # Explicitly resolve npx.cmd to prevent Windows opening npx.ps1 in an editor
+        $npxCmd = Get-Command "npx.cmd" -ErrorAction SilentlyContinue
+        $npxExe = if ($npxCmd) { $npxCmd.Source } else { "npx.cmd" }
+
+        $expoProcess = Start-Process -FilePath "cmd.exe" `
+            -ArgumentList "/c", "`"$npxExe`"", "expo", "start", "--lan", "--offline", "--port", "$ExpoPort" `
             -WorkingDirectory $mobileDir `
             -PassThru
 
         $pids["expo_pid"] = $expoProcess.Id
+        $pids | ConvertTo-Json | Set-Content -Path $pidFile -Encoding UTF8
         Write-Host "  [OK] Expo Metro running (PID: $($expoProcess.Id))" -ForegroundColor Green
     } else {
         Write-Warning "  Mobile scaffold not yet present at mobile/ (Phase 3)."
     }
 }
 
-# Save PIDs for stop-vault.ps1
+# Save final PID state for stop-vault.ps1
 $pids | ConvertTo-Json | Set-Content -Path $pidFile -Encoding UTF8
 Write-Host "`n[ONLINE] Memoir server running. Plugged in at: $ssdRoot" -ForegroundColor Green
 Write-Host "To safely shutdown and unplug, run: .\scripts\stop-vault.ps1" -ForegroundColor Yellow
