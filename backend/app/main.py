@@ -41,14 +41,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             seed_user("sahil", "PlaintextPasswordOverLocalLAN", "Sahil")
             logger.info("Seeded initial default user: 'sahil'")
 
-    # 3. Start local mDNS broadcaster
-    start_mdns_broadcaster()
+    # 3. Start local mDNS broadcaster asynchronously without blocking event loop
+    await start_mdns_broadcaster()
 
     yield
 
     # 4. Graceful shutdown: stop mDNS, terminate worker pool & checkpoint SQLite WAL
     logger.info("Shutting down Memoir Server...")
-    stop_mdns_broadcaster()
+    await stop_mdns_broadcaster()
     shutdown_process_pool(wait=False, cancel_futures=True)
     checkpoint_wal()
     logger.info("Memoir Server shutdown complete.")

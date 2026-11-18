@@ -398,7 +398,7 @@
   * **Verification Gate:** PowerShell AST check; `start-vault.ps1 -DryRun` confirms only physical Wi-Fi IP is detected.
   * **Git Checkpoint:** `git commit -m "feat(step-9.1): physical wifi/lan adapter filtering and env var injection in start-vault.ps1"` + `git tag step-9.1`
 
-- [ ] **Step 9.2: AsyncZeroconf Non-Blocking mDNS Broadcaster & Physical IP Resolver**
+- [x] **Step 9.2: AsyncZeroconf Non-Blocking mDNS Broadcaster & Physical IP Resolver**
   * **Files:** `backend/app/mdns_service.py`
   * **Action:**
     1. Switch from synchronous `Zeroconf` to `zeroconf.asyncio.AsyncZeroconf`.
@@ -407,16 +407,16 @@
   * **Verification Gate:** `python -m py_compile backend/app/mdns_service.py`; `ruff check backend/`; verify `get_local_ipv4_addresses()` returns only physical Wi-Fi IP.
   * **Git Checkpoint:** `git commit -m "fix(step-9.2): asynczeroconf non-blocking mdns broadcaster and physical ip resolver"` + `git tag step-9.2`
 
-- [ ] **Step 9.3: Asynchronous Lifespan Wiring in `backend/app/main.py`**
+- [x] **Step 9.3: Asynchronous Lifespan Wiring in `backend/app/main.py`**
   * **Files:** `backend/app/main.py`
   * **Action:** Update FastAPI `lifespan` to `await start_mdns_broadcaster()` on startup and `await stop_mdns_broadcaster()` on shutdown.
   * **Verification Gate:** `python -m py_compile backend/app/main.py`; `ruff check backend/`.
   * **Git Checkpoint:** `git commit -m "fix(step-9.3): await async mdns broadcaster in fastapi lifespan"` + `git tag step-9.3`
 
-- [ ] **Step 9.4: Unit Tests & Endpoint Verification**
+- [x] **Step 9.4: Unit Tests & Endpoint Verification**
   * **Files:** `backend/tests/test_system.py`, `backend/tests/test_workers.py`
   * **Action:** Run unit tests verifying `GET /api/v1/system/ping` returns physical LAN IP and async lifespan completes without `EventLoopBlocked`.
-  * **Verification Gate:** `pytest backend/tests/ -v` (14/14 tests pass).
+  * **Verification Gate:** `pytest backend/tests/ -v` (15/15 tests pass).
   * **Git Checkpoint:** `git commit -m "test(step-9.4): verify physical lan ip ping and async mdns lifecycle"` + `git tag step-9.4`
 
 - [ ] **Step 9.5: Full-System Verification & v2.1.2 Release Tag**

@@ -46,3 +46,16 @@ def test_system_shutdown():
     data = response.json()
     assert data["status"] == "SHUTDOWN_INITIATED"
     assert "wal_checkpoint" in data
+
+
+def test_full_application_lifespan():
+    from app.main import app as main_app
+
+    with TestClient(main_app) as client:
+        res = client.get("/api/v1/system/ping")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["status"] == "ONLINE"
+        # Ensure virtual VMware subnets are never advertised in expo_lan_url
+        assert "192.168.157." not in data["expo_lan_url"]
+        assert "192.168.244." not in data["expo_lan_url"]
