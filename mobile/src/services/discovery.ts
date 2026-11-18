@@ -129,7 +129,7 @@ async function probeTrustedNetworks(): Promise<DiscoveredServer | null> {
  * 2. Probes mDNS hostname (memoir.local).
  */
 async function probeMdnsHostname(): Promise<DiscoveredServer | null> {
-  const mdnsHosts = ['memoir.local', 'localhost'];
+  const mdnsHosts = ['memoir.local', 'memoir-windows11.local', '10.0.2.2', 'localhost'];
   for (const host of mdnsHosts) {
     const baseUrl = `http://${host}:${DEFAULT_API_PORT}`;
     const pingResult = await pingServer(baseUrl, PING_TIMEOUT_MS);

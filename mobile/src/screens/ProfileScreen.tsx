@@ -28,8 +28,10 @@ import { getUserMediaStats, UserMediaStats } from '../db/ledger_queries';
 import { updateMyProfile } from '../services/users_api';
 import { UserProfileResponse } from '../types/contracts';
 import {
+  SECURE_STORE_DISPLAY_NAME_KEY,
   SECURE_STORE_SERVER_URL_KEY,
   SECURE_STORE_TOKEN_KEY,
+  SECURE_STORE_USERNAME_KEY,
 } from './LoginScreen';
 
 interface ProfileScreenProps {
@@ -113,6 +115,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             try {
               await SecureStore.deleteItemAsync(SECURE_STORE_TOKEN_KEY);
               await SecureStore.deleteItemAsync(SECURE_STORE_SERVER_URL_KEY);
+              await SecureStore.deleteItemAsync(SECURE_STORE_USERNAME_KEY);
+              await SecureStore.deleteItemAsync(SECURE_STORE_DISPLAY_NAME_KEY);
               onSignOut();
             } catch {
               onSignOut();

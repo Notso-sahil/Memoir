@@ -92,7 +92,8 @@ switch ($Increment) {
 $newVersion = "$major.$minor.$patch"
 if ($newVersion -ne $currentVersion) {
     $appConfig.expo.version = $newVersion
-    $appConfig | ConvertTo-Json -Depth 6 | Set-Content $appJsonPath -Encoding UTF8
+    $jsonContent = $appConfig | ConvertTo-Json -Depth 6
+    [System.IO.File]::WriteAllText($appJsonPath, $jsonContent, [System.Text.UTF8Encoding]::new($false))
     Write-Host "      Updated mobile/app.json -> v$newVersion" -ForegroundColor Green
 } else {
     Write-Host "      Preserved version: v$newVersion" -ForegroundColor DarkGray
