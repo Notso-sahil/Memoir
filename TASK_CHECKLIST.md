@@ -419,7 +419,7 @@
   * **Verification Gate:** `pytest backend/tests/ -v` (15/15 tests pass).
   * **Git Checkpoint:** `git commit -m "test(step-9.4): verify physical lan ip ping and async mdns lifecycle"` + `git tag step-9.4`
 
-- [ ] **Step 9.5: Full-System Verification & v2.1.2 Release Tag**
+- [x] **Step 9.5: Full-System Verification & v2.1.2 Release Tag**
   * **Action:**
     1. `pytest backend/tests/ -v` — all tests pass.
     2. `npx tsc --noEmit` — 0 errors.
