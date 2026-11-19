@@ -587,6 +587,41 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.6 — resilient auth session persistence and sandboxed media permission shield"` + `git tag v2.1.6`
 
+---
+
+## PHASE 14: Android Status Bar Safe-Insets, UI Responsiveness & Gallery Photo Picker (v2.1.7)
+
+- [x] **Step 14.1: Fix Android Status Bar Collision Across All Mobile Screens**
+  * **Files:** `mobile/App.tsx`, `mobile/src/screens/TimelineScreen.tsx`, `mobile/src/screens/SyncConsoleScreen.tsx`, `mobile/src/screens/LoginScreen.tsx`, `mobile/src/screens/AlbumsRuleScreen.tsx`
+  * **Action:** Apply `Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0` to root containers, eliminating status bar overlapping on Android.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-14.1): fix android status bar collision across mobile screens"` + `git tag step-14.1`
+
+- [ ] **Step 14.2: Install `expo-image-picker` & Implement Gallery Import Service**
+  * **Files:** `mobile/package.json`, `mobile/src/services/image_picker_service.ts`
+  * **Action:** Add `expo-image-picker` and implement `pickAndImportPhotosFromGallery()` to ingest photos and videos into `local_asset_ledger` via Android System Photo Picker.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-14.2): implement photo picker gallery ingestion service"` + `git tag step-14.2`
+
+- [ ] **Step 14.3: Enhance `TimelineScreen.tsx` with Visual Spinners & Dual Ingestion Actions**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:** Add loading spinner to scan button and provide dual ingestion options ("Pick Photos from Gallery" and "Scan Device Photos").
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-14.3): add loading state and photo picker action to TimelineScreen"` + `git tag step-14.3`
+
+- [ ] **Step 14.4: Full-System Verification & v2.1.7 Release Tag**
+  * **Action:**
+    1. `pytest backend/tests/ -v` — all 15 tests pass.
+    2. `npx tsc --noEmit` — 0 errors.
+    3. `ruff check backend/` — all checks pass.
+    4. `python -m compileall backend/app` — OK.
+    5. PowerShell AST check on all `scripts/*.ps1`.
+    6. `git status` — working tree 100% clean.
+    7. Push all branches and tags to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.7 — status bar safe-insets and system photo picker integration"` + `git tag v2.1.7`
+
+
 
 
 
