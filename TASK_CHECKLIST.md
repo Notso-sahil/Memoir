@@ -518,7 +518,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-12.2): scope scanner permissions to photo/video and add full-access helper"` + `git tag step-12.2`
 
-- [ ] **Step 12.3: Implement Background Sync Service & Battery Optimization Helper in `mobile/src/services/background_sync.ts`**
+- [x] **Step 12.3: Implement Background Sync Service & Battery Optimization Helper in `mobile/src/services/background_sync.ts`**
   * **Files:** `mobile/src/services/background_sync.ts`
   * **Action:**
     1. Create background sync runner handling periodic sync triggers when screen is off / locked.
