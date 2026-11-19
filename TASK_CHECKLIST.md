@@ -546,6 +546,48 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.5 — full gallery permissions and screen-sleep background sync"` + `git tag v2.1.5`
 
+---
+
+## PHASE 13: Resilient Auth Session Persistence & Sandboxed Media Permission Shield (v2.1.6)
+
+- [x] **Step 13.1: Shield `scanner.ts` with Resilient Sandbox Fallback & Native Exception Trap**
+  * **Files:** `mobile/src/services/scanner.ts`
+  * **Action:**
+    1. Wrap `getMediaPermissions()` and `requestMediaPermissions()` in `try/catch` shields trapping native Android `PermissionsException`.
+    2. Implement silent direct MediaStore probe query (`MediaLibrary.getAssetsAsync({ first: 1 })`) as fallback so scanning succeeds even if host runner lacks declared granular permissions.
+    3. Make `scanAndSyncAlbumRules()` and `runIncrementalMediaScan()` resilient to sandbox permission restrictions.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-13.1): trap native permission exceptions with sandbox fallback in scanner.ts"` + `git tag step-13.1`
+
+- [ ] **Step 13.2: Reorder & Isolate `initializeApp()` in `mobile/App.tsx` for Guaranteed Auth Persistence**
+  * **Files:** `mobile/App.tsx`
+  * **Action:**
+    1. Read `savedToken` and `savedServer` from `SecureStore` immediately after establishing `deviceId`, before any network or permission operations.
+    2. Wrap each startup phase (Auth restore, SQLite ledger, LAN discovery, and media scan) in isolated `try/catch` blocks so a permission or network warning never blocks login restoration.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-13.2): prioritize and isolate securestore auth restore in App.tsx"` + `git tag step-13.2`
+
+- [ ] **Step 13.3: Graceful UI Error Handling in `TimelineScreen.tsx`**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:**
+    1. Catch scan errors in `handleRefresh()` gracefully without popping alarming unhandled exception alerts.
+    2. Provide non-intrusive status guidance if Android restricts media access.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-13.3): soften scan error handling and add graceful UI guidance in TimelineScreen.tsx"` + `git tag step-13.3`
+
+- [ ] **Step 13.4: Full-System Verification & v2.1.6 Release Tag**
+  * **Action:**
+    1. `pytest backend/tests/ -v` — all 15 tests pass.
+    2. `npx tsc --noEmit` — 0 errors.
+    3. `ruff check backend/` — all checks pass.
+    4. `python -m compileall backend/app` — OK.
+    5. PowerShell AST check on all `scripts/*.ps1`.
+    6. `git status` — working tree 100% clean.
+    7. Push all branches and tags to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.6 — resilient auth session persistence and sandboxed media permission shield"` + `git tag v2.1.6`
+
+
 
 
 

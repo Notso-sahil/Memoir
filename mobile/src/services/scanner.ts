@@ -40,30 +40,68 @@ export interface ScanResult {
 
 /**
  * Inspects current media library permissions strictly for photo and video.
+ * Traps native AndroidManifest permission exceptions (e.g. in Expo Go sandbox)
+ * and falls back to testing MediaStore readability directly.
  */
 export async function getMediaPermissions(): Promise<MediaPermissionStatus> {
-  const res = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
-  const isLimited = res.accessPrivileges === 'limited';
-  const granted = res.status === 'granted' || res.granted || res.accessPrivileges === 'all' || isLimited;
-  return {
-    granted,
-    isLimited,
-    accessPrivileges: res.accessPrivileges,
-    canAskAgain: res.canAskAgain,
-  };
+  try {
+    const res = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
+    const isLimited = res.accessPrivileges === 'limited';
+    const granted = res.status === 'granted' || res.granted || res.accessPrivileges === 'all' || isLimited;
+    return {
+      granted,
+      isLimited,
+      accessPrivileges: res.accessPrivileges,
+      canAskAgain: res.canAskAgain,
+    };
+  } catch (err: any) {
+    console.warn('getMediaPermissions trapped native exception (Expo Go sandbox):', err?.message);
+    try {
+      await MediaLibrary.getAssetsAsync({ first: 1 });
+      return {
+        granted: true,
+        isLimited: false,
+        accessPrivileges: 'all',
+        canAskAgain: false,
+      };
+    } catch {
+      return {
+        granted: false,
+        isLimited: false,
+        accessPrivileges: 'none',
+        canAskAgain: true,
+      };
+    }
+  }
 }
 
 /**
  * Requests media library read permissions strictly for photo and video.
  * Explicitly excludes 'audio' to avoid Android 13+ manifest permission rejections.
+ * Traps native host runner exceptions and probes direct MediaStore accessibility.
  */
 export async function requestMediaPermissions(): Promise<boolean> {
-  // First check if already granted
-  let res = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
-  if (!res.granted && res.accessPrivileges !== 'all' && res.accessPrivileges !== 'limited' && res.canAskAgain) {
-    res = await MediaLibrary.requestPermissionsAsync(false, ['photo', 'video']);
+  // 1. Try standard Expo MediaLibrary API
+  try {
+    let res = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
+    if (!res.granted && res.accessPrivileges !== 'all' && res.accessPrivileges !== 'limited' && res.canAskAgain) {
+      res = await MediaLibrary.requestPermissionsAsync(false, ['photo', 'video']);
+    }
+    if (res.status === 'granted' || res.granted || res.accessPrivileges === 'all' || res.accessPrivileges === 'limited') {
+      return true;
+    }
+  } catch (permErr: any) {
+    console.warn('requestMediaPermissions trapped native permission exception (Expo Go sandbox):', permErr?.message);
   }
-  return res.status === 'granted' || res.granted || res.accessPrivileges === 'all' || res.accessPrivileges === 'limited';
+
+  // 2. Resilient Probe Fallback: Test if MediaStore is directly queryable
+  try {
+    await MediaLibrary.getAssetsAsync({ first: 1 });
+    return true;
+  } catch (assetErr: any) {
+    console.warn('Direct MediaStore probe failed:', assetErr?.message);
+    return false;
+  }
 }
 
 /**
@@ -84,7 +122,8 @@ export async function promptFullGalleryAccess(): Promise<void> {
 export async function scanAndSyncAlbumRules(): Promise<void> {
   const hasPermission = await requestMediaPermissions();
   if (!hasPermission) {
-    throw new Error('Media library permission not granted');
+    console.warn('Skipping album scan: media permissions not available');
+    return;
   }
 
   try {
@@ -113,7 +152,15 @@ export async function scanAndSyncAlbumRules(): Promise<void> {
 export async function runIncrementalMediaScan(onProgress?: ScanProgressCallback): Promise<ScanResult> {
   const hasPermission = await requestMediaPermissions();
   if (!hasPermission) {
-    throw new Error('Media library permission not granted');
+    console.warn('runIncrementalMediaScan: permission not granted, returning empty scan');
+    return {
+      totalScanned: 0,
+      newDiscovered: 0,
+      pendingSync: 0,
+      excludedLocal: 0,
+      syncedBoth: 0,
+      archivedServerOnly: 0,
+    };
   }
 
   // Ensure album rules are registered
