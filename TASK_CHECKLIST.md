@@ -609,7 +609,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-14.3): add loading state and photo picker action to TimelineScreen"` + `git tag step-14.3`
 
-- [ ] **Step 14.4: Full-System Verification & v2.1.7 Release Tag**
+- [x] **Step 14.4: Full-System Verification & v2.1.7 Release Tag**
   * **Action:**
     1. `pytest backend/tests/ -v` — all 15 tests pass.
     2. `npx tsc --noEmit` — 0 errors.
