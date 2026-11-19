@@ -559,7 +559,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-13.1): trap native permission exceptions with sandbox fallback in scanner.ts"` + `git tag step-13.1`
 
-- [ ] **Step 13.2: Reorder & Isolate `initializeApp()` in `mobile/App.tsx` for Guaranteed Auth Persistence**
+- [x] **Step 13.2: Reorder & Isolate `initializeApp()` in `mobile/App.tsx` for Guaranteed Auth Persistence**
   * **Files:** `mobile/App.tsx`
   * **Action:**
     1. Read `savedToken` and `savedServer` from `SecureStore` immediately after establishing `deviceId`, before any network or permission operations.

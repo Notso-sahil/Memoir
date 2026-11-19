@@ -84,33 +84,51 @@ export default function App() {
           setDeviceId(currentDeviceId);
         }
 
-        // 1. Initialize local SQLite ledger
-        await getClientDatabase();
+        // 1. PRIORITY: Restore persisted auth session & server URL FIRST
+        // This ensures the user stays permanently logged in across app launches and reloads.
+        try {
+          const savedToken = await SecureStore.getItemAsync(SECURE_STORE_TOKEN_KEY);
+          const savedServer = await SecureStore.getItemAsync(SECURE_STORE_SERVER_URL_KEY);
+          if (isMounted) {
+            if (savedToken) {
+              setToken(savedToken);
+            }
+            if (savedServer) {
+              setServerBaseUrl(savedServer);
+            }
+          }
+        } catch (authErr) {
+          console.warn('Non-fatal SecureStore auth restoration warning:', authErr);
+        }
 
-        // 2. Request media permissions & scan albums
-        const granted = await requestMediaPermissions();
-        if (granted) {
-          await scanAndSyncAlbumRules();
+        // 2. Initialize local SQLite ledger
+        try {
+          await getClientDatabase();
+        } catch (dbErr) {
+          console.warn('Non-fatal SQLite database initialization warning:', dbErr);
         }
 
         // 3. Auto-discover Memoir server on LAN in background
-        const discovered = await discoverMemoirServer();
-        let activeServer = discovered?.baseUrl || '';
-        if (isMounted && activeServer) {
-          setServerBaseUrl(activeServer);
+        try {
+          const discovered = await discoverMemoirServer();
+          if (isMounted && discovered?.baseUrl) {
+            setServerBaseUrl(discovered.baseUrl);
+          }
+        } catch (discErr) {
+          console.warn('Non-fatal mDNS server discovery warning:', discErr);
         }
 
-        // 4. Check for persisted auth session in SecureStore
-        const savedToken = await SecureStore.getItemAsync(SECURE_STORE_TOKEN_KEY);
-        const savedServer = await SecureStore.getItemAsync(SECURE_STORE_SERVER_URL_KEY);
-        if (isMounted && savedToken) {
-          setToken(savedToken);
-          if (savedServer && !activeServer) {
-            setServerBaseUrl(savedServer);
+        // 4. Request media permissions & scan albums safely isolated
+        try {
+          const granted = await requestMediaPermissions();
+          if (granted) {
+            await scanAndSyncAlbumRules();
           }
+        } catch (permErr) {
+          console.warn('Non-fatal initial media permission/album scan warning:', permErr);
         }
-      } catch {
-        // Non-fatal initialization error
+      } catch (fatalErr) {
+        console.error('Fatal initialization error:', fatalErr);
       } finally {
         if (isMounted) {
           setIsInitializing(false);
