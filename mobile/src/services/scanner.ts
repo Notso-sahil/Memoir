@@ -22,6 +22,13 @@ export interface ScanProgressCallback {
   (current: number, total: number, currentFilename: string): void;
 }
 
+export interface MediaPermissionStatus {
+  granted: boolean;
+  isLimited: boolean;
+  accessPrivileges?: 'all' | 'limited' | 'none';
+  canAskAgain: boolean;
+}
+
 export interface ScanResult {
   totalScanned: number;
   newDiscovered: number;
@@ -32,11 +39,42 @@ export interface ScanResult {
 }
 
 /**
- * Requests media library read/write permissions.
+ * Inspects current media library permissions strictly for photo and video.
+ */
+export async function getMediaPermissions(): Promise<MediaPermissionStatus> {
+  const res = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
+  const isLimited = res.accessPrivileges === 'limited';
+  const granted = res.status === 'granted' || res.granted || res.accessPrivileges === 'all' || isLimited;
+  return {
+    granted,
+    isLimited,
+    accessPrivileges: res.accessPrivileges,
+    canAskAgain: res.canAskAgain,
+  };
+}
+
+/**
+ * Requests media library read permissions strictly for photo and video.
+ * Explicitly excludes 'audio' to avoid Android 13+ manifest permission rejections.
  */
 export async function requestMediaPermissions(): Promise<boolean> {
-  const { status } = await MediaLibrary.requestPermissionsAsync();
-  return status === 'granted';
+  // First check if already granted
+  let res = await MediaLibrary.getPermissionsAsync(false, ['photo', 'video']);
+  if (!res.granted && res.accessPrivileges !== 'all' && res.accessPrivileges !== 'limited' && res.canAskAgain) {
+    res = await MediaLibrary.requestPermissionsAsync(false, ['photo', 'video']);
+  }
+  return res.status === 'granted' || res.granted || res.accessPrivileges === 'all' || res.accessPrivileges === 'limited';
+}
+
+/**
+ * Presents native photo picker or prompts user to grant full gallery access on Android 14+ / iOS 14+.
+ */
+export async function promptFullGalleryAccess(): Promise<void> {
+  try {
+    await MediaLibrary.presentPermissionsPickerAsync(['photo', 'video']);
+  } catch (err: any) {
+    console.warn('presentPermissionsPickerAsync error or unsupported on this platform:', err?.message);
+  }
 }
 
 /**
@@ -49,18 +87,22 @@ export async function scanAndSyncAlbumRules(): Promise<void> {
     throw new Error('Media library permission not granted');
   }
 
-  const albums = await MediaLibrary.getAlbumsAsync({ includeSmartAlbums: true });
+  try {
+    const albums = await MediaLibrary.getAlbumsAsync({ includeSmartAlbums: true });
 
-  for (const alb of albums) {
-    const isDefaultIncluded = /(camera|recents|dcim)/i.test(alb.title) ? 1 : 0;
-    const existing = await getAlbumRule(alb.id);
+    for (const alb of albums) {
+      const isDefaultIncluded = /(camera|recents|dcim)/i.test(alb.title) ? 1 : 0;
+      const existing = await getAlbumRule(alb.id);
 
-    await upsertAlbumRule(
-      alb.id,
-      alb.title,
-      alb.assetCount,
-      existing ? existing.is_included : isDefaultIncluded
-    );
+      await upsertAlbumRule(
+        alb.id,
+        alb.title,
+        alb.assetCount,
+        existing ? existing.is_included : isDefaultIncluded
+      );
+    }
+  } catch (err: any) {
+    console.warn('scanAndSyncAlbumRules non-fatal warning:', err?.message);
   }
 }
 

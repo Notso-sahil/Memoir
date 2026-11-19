@@ -509,7 +509,7 @@
   * **Verification Gate:** Validate JSON syntax and inspect plugin schema.
   * **Git Checkpoint:** `git commit -m "feat(step-12.1): configure full gallery and background sync permissions in app.json"` + `git tag step-12.1`
 
-- [ ] **Step 12.2: Harden Media Scanner & Permission Request Logic in `mobile/src/services/scanner.ts`**
+- [x] **Step 12.2: Harden Media Scanner & Permission Request Logic in `mobile/src/services/scanner.ts`**
   * **Files:** `mobile/src/services/scanner.ts`
   * **Action:**
     1. Update `requestMediaPermissions()` to call `MediaLibrary.getPermissionsAsync(false, ['photo', 'video'])` and `MediaLibrary.requestPermissionsAsync(false, ['photo', 'video'])`, omitting `audio` to prevent Android 13+ rejection.
