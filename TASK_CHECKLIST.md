@@ -575,7 +575,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-13.3): soften scan error handling and add graceful UI guidance in TimelineScreen.tsx"` + `git tag step-13.3`
 
-- [ ] **Step 13.4: Full-System Verification & v2.1.6 Release Tag**
+- [x] **Step 13.4: Full-System Verification & v2.1.6 Release Tag**
   * **Action:**
     1. `pytest backend/tests/ -v` — all 15 tests pass.
     2. `npx tsc --noEmit` — 0 errors.
