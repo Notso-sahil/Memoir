@@ -526,7 +526,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-12.3): implement background sync service and battery exemption helper"` + `git tag step-12.3`
 
-- [ ] **Step 12.4: Integrate Full-Access Banner & Background Sync Controls in UI**
+- [x] **Step 12.4: Integrate Full-Access Banner & Background Sync Controls in UI**
   * **Files:** `mobile/src/screens/TimelineScreen.tsx`, `mobile/src/screens/SyncConsoleScreen.tsx`
   * **Action:**
     1. In `TimelineScreen.tsx`, add a banner when `isLimited` is true offering 1-tap full access resolution.

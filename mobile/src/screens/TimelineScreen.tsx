@@ -26,7 +26,11 @@ import {
 import { AssetGridTile } from '../components/AssetGridTile';
 import { UpdateBanner } from '../components/UpdateBanner';
 import { getTimelineAssets, setManualOverride } from '../db/ledger_queries';
-import { runIncrementalMediaScan } from '../services/scanner';
+import {
+  getMediaPermissions,
+  promptFullGalleryAccess,
+  runIncrementalMediaScan,
+} from '../services/scanner';
 import { LocalAssetLedgerRow, UserProfileResponse } from '../types/contracts';
 
 interface TimelineScreenProps {
@@ -82,24 +86,36 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isLimitedAccess, setIsLimitedAccess] = useState(false);
 
   const windowWidth = Dimensions.get('window').width;
   const tileSize = Math.floor((windowWidth - 4) / 3);
 
   const isSelectionMode = selectedIds.size > 0;
 
+  // Check gallery permissions (detects if user chose 'Select photos' instead of 'Allow all')
+  const checkPermissions = useCallback(async () => {
+    try {
+      const perm = await getMediaPermissions();
+      setIsLimitedAccess(perm.isLimited);
+    } catch {
+      // Ignore
+    }
+  }, []);
+
   // Load assets from client SQLite ledger
   const loadAssets = useCallback(async () => {
     try {
       const items = await getTimelineAssets(500, 0);
       setAssets(items);
+      await checkPermissions();
     } catch {
       // Handle db error
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [checkPermissions]);
 
   useEffect(() => {
     loadAssets();
@@ -261,6 +277,27 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             )}
           </View>
         </View>
+      )}
+
+      {/* Limited Gallery Access Banner */}
+      {isLimitedAccess && (
+        <TouchableOpacity
+          style={styles.limitedBanner}
+          activeOpacity={0.85}
+          onPress={async () => {
+            await promptFullGalleryAccess();
+            await checkPermissions();
+            await handleRefresh();
+          }}
+        >
+          <View style={styles.limitedBannerContent}>
+            <Text style={styles.limitedBannerTitle}>⚠️ Limited Gallery Access Active</Text>
+            <Text style={styles.limitedBannerSubtitle}>
+              Memoir only has access to selected photos. Tap here to grant Full Access so all photos back up automatically.
+            </Text>
+          </View>
+          <Text style={styles.limitedBannerAction}>Grant ➔</Text>
+        </TouchableOpacity>
       )}
 
       {/* Grid Content */}
@@ -468,6 +505,36 @@ const styles = StyleSheet.create({
   scanButtonText: {
     color: '#ffffff',
     fontSize: 15,
+    fontWeight: 'bold',
+  },
+  limitedBanner: {
+    backgroundColor: '#341a00',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f76707',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  limitedBannerContent: {
+    flex: 1,
+    marginRight: 12,
+  },
+  limitedBannerTitle: {
+    color: '#ffa94d',
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  limitedBannerSubtitle: {
+    color: '#d0d7de',
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  limitedBannerAction: {
+    color: '#ff922b',
+    fontSize: 13,
     fontWeight: 'bold',
   },
 });

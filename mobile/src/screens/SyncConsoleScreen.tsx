@@ -22,12 +22,21 @@ import {
   View,
 } from 'react-native';
 import { countAssetsByState } from '../db/ledger_queries';
-import { runFullSync } from '../services/sync_engine';
+import {
+  isAutoBgSyncEnabled,
+  openBatteryOptimizationSettings,
+  setAutoBgSyncEnabled,
+} from '../services/background_sync';
+import {
+  getMediaPermissions,
+  promptFullGalleryAccess,
+} from '../services/scanner';
 import {
   executeFreeUpPhoneSpace,
   getFreeUpSpacePreview,
   SpaceFreerPreview,
 } from '../services/space_freer';
+import { runFullSync } from '../services/sync_engine';
 import { DeviceOS, SyncProgressUpdate, SyncState } from '../types/contracts';
 
 interface SyncConsoleScreenProps {
@@ -55,6 +64,8 @@ export const SyncConsoleScreen: React.FC<SyncConsoleScreenProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [isFreeing, setIsFreeing] = useState(false);
   const [progress, setProgress] = useState<SyncProgressUpdate | null>(null);
+  const [autoBgSync, setAutoBgSync] = useState(true);
+  const [isLimitedGallery, setIsLimitedGallery] = useState(false);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const osType: DeviceOS = Platform.OS === 'ios' ? 'IOS' : 'ANDROID';
@@ -66,6 +77,12 @@ export const SyncConsoleScreen: React.FC<SyncConsoleScreenProps> = ({
 
       const preview = await getFreeUpSpacePreview();
       setSpacePreview(preview);
+
+      const bgSync = await isAutoBgSyncEnabled();
+      setAutoBgSync(bgSync);
+
+      const perm = await getMediaPermissions();
+      setIsLimitedGallery(perm.isLimited);
     } catch {
       // Database stats read error
     }
@@ -260,6 +277,63 @@ export const SyncConsoleScreen: React.FC<SyncConsoleScreenProps> = ({
               </TouchableOpacity>
             </View>
           )}
+        </View>
+
+        {/* Screen-Sleep & Background Backup Card */}
+        <View style={styles.bgSyncCard}>
+          <Text style={styles.cardHeaderTitle}>Screen-Sleep & Background Backup</Text>
+          <Text style={styles.bgSyncDesc}>
+            Allows continuous photo and video uploads when your screen locks or turns off on home Wi-Fi.
+          </Text>
+
+          {/* Sleep Protection / Battery Optimization Exemption */}
+          <View style={styles.bgSettingRow}>
+            <View style={styles.bgSettingTextContainer}>
+              <Text style={styles.bgSettingTitle}>Sleep Protection (Battery Exemption)</Text>
+              <Text style={styles.bgSettingSubtitle}>
+                Prevents Android Doze mode from shutting down Wi-Fi transfers when screen turns off.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.bgSettingActionBtn}
+              onPress={openBatteryOptimizationSettings}
+            >
+              <Text style={styles.bgSettingActionText}>Configure ➔</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Full Gallery Access Level */}
+          <View style={[styles.bgSettingRow, { borderBottomWidth: 0 }]}>
+            <View style={styles.bgSettingTextContainer}>
+              <Text style={styles.bgSettingTitle}>Gallery Access Level</Text>
+              <Text style={styles.bgSettingSubtitle}>
+                {isLimitedGallery
+                  ? 'Limited: Only selected photos back up.'
+                  : 'Full Access: All photos & videos back up automatically.'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={[
+                styles.bgSettingActionBtn,
+                isLimitedGallery ? styles.actionBtnWarning : styles.actionBtnSuccess,
+              ]}
+              onPress={async () => {
+                await promptFullGalleryAccess();
+                const perm = await getMediaPermissions();
+                setIsLimitedGallery(perm.isLimited);
+                await loadLedgerStats();
+              }}
+            >
+              <Text
+                style={[
+                  styles.bgSettingActionText,
+                  isLimitedGallery ? styles.actionTextWarning : styles.actionTextSuccess,
+                ]}
+              >
+                {isLimitedGallery ? 'Grant All ➔' : 'Verified ✓'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Free Up Phone Space Card */}
@@ -510,6 +584,70 @@ const styles = StyleSheet.create({
     color: '#ff8787',
     fontSize: 13,
     fontWeight: '600',
+  },
+  bgSyncCard: {
+    backgroundColor: '#121212',
+    padding: 18,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
+    marginBottom: 16,
+  },
+  bgSyncDesc: {
+    color: '#adb5bd',
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  bgSettingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e1e1e',
+  },
+  bgSettingTextContainer: {
+    flex: 1,
+    marginRight: 12,
+  },
+  bgSettingTitle: {
+    color: '#f8f9fa',
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 3,
+  },
+  bgSettingSubtitle: {
+    color: '#868e96',
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  bgSettingActionBtn: {
+    backgroundColor: '#1971c2',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+  },
+  bgSettingActionText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  actionBtnWarning: {
+    backgroundColor: '#341a00',
+    borderWidth: 1,
+    borderColor: '#f76707',
+  },
+  actionTextWarning: {
+    color: '#ffa94d',
+  },
+  actionBtnSuccess: {
+    backgroundColor: '#092c15',
+    borderWidth: 1,
+    borderColor: '#2b8a3e',
+  },
+  actionTextSuccess: {
+    color: '#51cf66',
   },
   spaceCard: {
     backgroundColor: '#121212',
