@@ -497,5 +497,55 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.4 — inbound lan firewall allow rules and mobile connectivity"` + `git tag v2.1.4`
 
+---
+
+## PHASE 12: Full Gallery Permissions & Screen-Sleep Background Synchronization (v2.1.5)
+
+- [x] **Step 12.1: Fix Media Permissions & AndroidManifest Plugin Configuration in `mobile/app.json`**
+  * **Files:** `mobile/app.json`
+  * **Action:**
+    1. Scope `expo-media-library` plugin to `"granularPermissions": ["photo", "video"]`, `"isAccessMediaLocationEnabled": true`, and `"preventAutomaticLimitedAccessAlert": true`.
+    2. Add background and storage permissions: `READ_MEDIA_VISUAL_USER_SELECTED`, `ACCESS_MEDIA_LOCATION`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+  * **Verification Gate:** Validate JSON syntax and inspect plugin schema.
+  * **Git Checkpoint:** `git commit -m "feat(step-12.1): configure full gallery and background sync permissions in app.json"` + `git tag step-12.1`
+
+- [ ] **Step 12.2: Harden Media Scanner & Permission Request Logic in `mobile/src/services/scanner.ts`**
+  * **Files:** `mobile/src/services/scanner.ts`
+  * **Action:**
+    1. Update `requestMediaPermissions()` to call `MediaLibrary.getPermissionsAsync(false, ['photo', 'video'])` and `MediaLibrary.requestPermissionsAsync(false, ['photo', 'video'])`, omitting `audio` to prevent Android 13+ rejection.
+    2. Distinguish `accessPrivileges` (`'all'`, `'limited'`, `'none'`) and export `promptFullGalleryAccess()`.
+    3. Ensure existing caller functions adapt cleanly without regressions.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-12.2): scope scanner permissions to photo/video and add full-access helper"` + `git tag step-12.2`
+
+- [ ] **Step 12.3: Implement Background Sync Service & Battery Optimization Helper in `mobile/src/services/background_sync.ts`**
+  * **Files:** `mobile/src/services/background_sync.ts`
+  * **Action:**
+    1. Create background sync runner handling periodic sync triggers when screen is off / locked.
+    2. Add battery optimization helper using `expo-intent-launcher` to launch `Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` / `ACTION_APPLICATION_DETAILS_SETTINGS`.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-12.3): implement background sync service and battery exemption helper"` + `git tag step-12.3`
+
+- [ ] **Step 12.4: Integrate Full-Access Banner & Background Sync Controls in UI**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`, `mobile/src/screens/SyncConsoleScreen.tsx`
+  * **Action:**
+    1. In `TimelineScreen.tsx`, add a banner when `isLimited` is true offering 1-tap full access resolution.
+    2. In `SyncConsoleScreen.tsx`, add background sync and battery sleep protection controls.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-12.4): add full-access banner and background sync controls to UI"` + `git tag step-12.4`
+
+- [ ] **Step 12.5: Full-System Verification & v2.1.5 Release Tag**
+  * **Action:**
+    1. `pytest backend/tests/ -v` — all tests pass.
+    2. `npx tsc --noEmit` — 0 errors.
+    3. `ruff check backend/` — all checks pass.
+    4. `python -m compileall backend/app` — OK.
+    5. PowerShell AST check on all `scripts/*.ps1`.
+    6. `git status` — working tree 100% clean.
+    7. Push all branches and tags to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.5 — full gallery permissions and screen-sleep background sync"` + `git tag v2.1.5`
+
+
 
 
