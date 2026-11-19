@@ -26,6 +26,7 @@ import {
 import { AssetGridTile } from '../components/AssetGridTile';
 import { UpdateBanner } from '../components/UpdateBanner';
 import { getTimelineAssets, setManualOverride } from '../db/ledger_queries';
+import { pickAndImportPhotosFromGallery } from '../services/image_picker_service';
 import {
   getMediaPermissions,
   promptFullGalleryAccess,
@@ -85,6 +86,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const [assets, setAssets] = useState<LocalAssetLedgerRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isPicking, setIsPicking] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isLimitedAccess, setIsLimitedAccess] = useState(false);
 
@@ -120,6 +122,21 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   useEffect(() => {
     loadAssets();
   }, [loadAssets]);
+
+  // Gallery photo picker import handler (100% functional in Expo Go without permissions)
+  const handlePickPhotos = async () => {
+    setIsPicking(true);
+    try {
+      const res = await pickAndImportPhotosFromGallery();
+      if (!res.canceled && res.importedCount > 0) {
+        await loadAssets();
+      }
+    } catch (err: any) {
+      console.warn('handlePickPhotos error:', err?.message);
+    } finally {
+      setIsPicking(false);
+    }
+  };
 
   // Pull-to-refresh triggers incremental scanner
   const handleRefresh = async () => {
@@ -269,6 +286,13 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             <Text style={styles.serverStatusText}>{serverBaseUrl ? 'Vault Online' : 'Offline'}</Text>
           </View>
           <View style={styles.topRightActions}>
+            <TouchableOpacity
+              style={styles.addPhotosNavButton}
+              onPress={handlePickPhotos}
+              disabled={isPicking}
+            >
+              <Text style={styles.addPhotosNavText}>{isPicking ? '...' : '+ Add'}</Text>
+            </TouchableOpacity>
             {onNavigateSync && (
               <TouchableOpacity style={styles.syncNavButton} onPress={onNavigateSync}>
                 <Text style={styles.syncNavText}>Sync</Text>
@@ -316,10 +340,42 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
         <View style={styles.centerContainer}>
           <Text style={styles.emptyTitle}>No Photos or Videos Yet</Text>
           <Text style={styles.emptySubText}>
-            Tap below to scan your device gallery and build your local timeline.
+            Select photos to back up to your family SSD, or run a full device scan.
           </Text>
-          <TouchableOpacity style={styles.scanButton} onPress={handleRefresh}>
-            <Text style={styles.scanButtonText}>Scan Device Photos</Text>
+
+          {/* Primary Action: Android System Photo Picker (100% works in Expo Go!) */}
+          <TouchableOpacity
+            style={[styles.pickerButton, isPicking && styles.buttonDisabled]}
+            onPress={handlePickPhotos}
+            disabled={isPicking || isRefreshing}
+          >
+            {isPicking ? (
+              <View style={styles.buttonRow}>
+                <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+                <Text style={styles.pickerButtonText}>Opening Gallery...</Text>
+              </View>
+            ) : (
+              <View style={styles.buttonRow}>
+                <Text style={styles.pickerButtonIcon}>🖼️</Text>
+                <Text style={styles.pickerButtonText}>Pick Photos from Gallery</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+
+          {/* Secondary Action: Batch Device Scan */}
+          <TouchableOpacity
+            style={[styles.scanButton, isRefreshing && styles.buttonDisabled]}
+            onPress={handleRefresh}
+            disabled={isRefreshing || isPicking}
+          >
+            {isRefreshing ? (
+              <View style={styles.buttonRow}>
+                <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
+                <Text style={styles.scanButtonSubText}>Scanning Device...</Text>
+              </View>
+            ) : (
+              <Text style={styles.scanButtonSubText}>🔍 Scan Device Photos</Text>
+            )}
           </TouchableOpacity>
         </View>
       ) : (
@@ -502,11 +558,63 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     lineHeight: 20,
   },
-  scanButton: {
+  addPhotosNavButton: {
     backgroundColor: '#1971c2',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 8,
+  },
+  addPhotosNavText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  pickerButton: {
+    backgroundColor: '#1971c2',
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderRadius: 10,
+    marginBottom: 12,
+    width: '100%',
+    maxWidth: 280,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+  },
+  pickerButtonIcon: {
+    fontSize: 18,
+    marginRight: 8,
+  },
+  pickerButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  scanButton: {
+    backgroundColor: '#1e1e24',
+    borderWidth: 1,
+    borderColor: '#343a40',
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 8,
+    width: '100%',
+    maxWidth: 280,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanButtonSubText: {
+    color: '#adb5bd',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
   scanButtonText: {
     color: '#ffffff',

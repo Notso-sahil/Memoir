@@ -603,7 +603,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-14.2): implement photo picker gallery ingestion service"` + `git tag step-14.2`
 
-- [ ] **Step 14.3: Enhance `TimelineScreen.tsx` with Visual Spinners & Dual Ingestion Actions**
+- [x] **Step 14.3: Enhance `TimelineScreen.tsx` with Visual Spinners & Dual Ingestion Actions**
   * **Files:** `mobile/src/screens/TimelineScreen.tsx`
   * **Action:** Add loading spinner to scan button and provide dual ingestion options ("Pick Photos from Gallery" and "Scan Device Photos").
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
