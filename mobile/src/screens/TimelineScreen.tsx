@@ -128,7 +128,13 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
       await runIncrementalMediaScan();
       await loadAssets();
     } catch (err: any) {
-      Alert.alert('Scan Failed', err.message || 'Unable to scan device media');
+      console.warn('Media scan caught non-fatal warning:', err?.message);
+      if (assets.length === 0) {
+        Alert.alert(
+          'Media Access Notice',
+          'Could not scan device photos. If Android prompted for permissions, ensure "Allow all photos and videos" is selected.'
+        );
+      }
       setIsRefreshing(false);
     }
   };

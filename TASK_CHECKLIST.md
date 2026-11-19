@@ -567,7 +567,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-13.2): prioritize and isolate securestore auth restore in App.tsx"` + `git tag step-13.2`
 
-- [ ] **Step 13.3: Graceful UI Error Handling in `TimelineScreen.tsx`**
+- [x] **Step 13.3: Graceful UI Error Handling in `TimelineScreen.tsx`**
   * **Files:** `mobile/src/screens/TimelineScreen.tsx`
   * **Action:**
     1. Catch scan errors in `handleRefresh()` gracefully without popping alarming unhandled exception alerts.
