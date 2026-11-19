@@ -534,7 +534,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-12.4): add full-access banner and background sync controls to UI"` + `git tag step-12.4`
 
-- [ ] **Step 12.5: Full-System Verification & v2.1.5 Release Tag**
+- [x] **Step 12.5: Full-System Verification & v2.1.5 Release Tag**
   * **Action:**
     1. `pytest backend/tests/ -v` — all tests pass.
     2. `npx tsc --noEmit` — 0 errors.
