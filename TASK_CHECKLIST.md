@@ -597,7 +597,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-14.1): fix android status bar collision across mobile screens"` + `git tag step-14.1`
 
-- [ ] **Step 14.2: Install `expo-image-picker` & Implement Gallery Import Service**
+- [x] **Step 14.2: Install `expo-image-picker` & Implement Gallery Import Service**
   * **Files:** `mobile/package.json`, `mobile/src/services/image_picker_service.ts`
   * **Action:** Add `expo-image-picker` and implement `pickAndImportPhotosFromGallery()` to ingest photos and videos into `local_asset_ledger` via Android System Photo Picker.
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
