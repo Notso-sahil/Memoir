@@ -5,6 +5,7 @@ import os
 import socket
 from typing import Any
 
+from zeroconf import Error as ZeroconfError
 from zeroconf import IPVersion, ServiceInfo
 from zeroconf.asyncio import AsyncZeroconf
 
@@ -95,10 +96,14 @@ async def start_mdns_broadcaster() -> None:
                 properties=properties,
                 server=f"{settings.SERVER_NAME.lower()}.local.",
             )
-            await _zeroconf_instance.async_register_service(info)
+            await _zeroconf_instance.async_register_service(
+                info,
+                allow_name_change=True,
+                cooperating_responders=True,
+            )
             _service_infos.append(info)
             logger.info("Broadcasting mDNS service '%s' on %s:%d", service_name, ip, settings.API_PORT)
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError, ZeroconfError) as exc:
             logger.warning("Failed to register mDNS service on %s: %s", ip, exc)
 
 
