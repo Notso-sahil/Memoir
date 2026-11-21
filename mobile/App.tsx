@@ -179,6 +179,7 @@ export default function App() {
           <TimelineScreen
             serverBaseUrl={serverBaseUrl}
             token={token}
+            deviceId={deviceId}
             userProfile={userProfile}
             onSelectAsset={(asset) => setSelectedAsset(asset)}
             onNavigateSync={() => setActiveTab('sync')}
