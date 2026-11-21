@@ -661,7 +661,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-15.6): scanner defaults new assets to EXCLUDED_LOCAL (album-only transfer)"` + `git tag step-15.6`
 
-- [ ] **Step 15.7: Mobile Client DB Migration & Album Transfer Ledger Queries**
+- [x] **Step 15.7: Mobile Client DB Migration & Album Transfer Ledger Queries**
   * **Files:** `mobile/src/db/client_db.ts`, `mobile/src/db/ledger_queries.ts`, `mobile/src/types/contracts.ts`
   * **Action:** Add `transfer_queued` to `album_sync_rules` in client SQLite schema; implement `markAlbumAssetsForTransfer()` and `setAlbumTransferQueued()`.
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.

@@ -400,6 +400,35 @@ export async function setAlbumInclusion(albumId: string, isIncluded: boolean): P
   );
 }
 
+/**
+ * Queues all EXCLUDED_LOCAL assets in an album for SSD transfer (sets sync_state = 'PENDING_SYNC').
+ * CRITICAL INVARIANT: NEVER modifies SYNCED_BOTH or ARCHIVED_SERVER_ONLY assets.
+ */
+export async function markAlbumAssetsForTransfer(albumId: string): Promise<number> {
+  const db = await getClientDatabase();
+  const res = await db.runAsync(
+    `UPDATE local_asset_ledger
+     SET sync_state = 'PENDING_SYNC', updated_at = ?
+     WHERE album_id = ?
+       AND sync_state = 'EXCLUDED_LOCAL'
+       AND manual_override != 'FORCE_EXCLUDE';`,
+    [Date.now(), albumId]
+  );
+  return res.changes;
+}
+
+/**
+ * Updates the transfer_queued flag for an album rule.
+ */
+export async function setAlbumTransferQueued(albumId: string, queued: boolean): Promise<void> {
+  const db = await getClientDatabase();
+  const val = queued ? 1 : 0;
+  await db.runAsync(
+    'UPDATE album_sync_rules SET transfer_queued = ? WHERE album_id = ?;',
+    [val, albumId]
+  );
+}
+
 // ==========================================
 // 3. UPLOAD CHUNK QUEUE (RESUMABLE 8 MB ENGINE)
 // ==========================================
