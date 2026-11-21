@@ -239,6 +239,7 @@ export interface AlbumSyncRuleRow {
   album_title: string;
   asset_count: number;
   is_included: number; // 0 or 1
+  transfer_queued?: number; // 0 = not queued, 1 = queued for SSD transfer
 }
 
 export interface UploadChunkQueueRow {
@@ -309,4 +310,16 @@ export interface ShareAssetResponse {
   shared_item_id: string;
   asset_id: string;
   shared_at: string;
+}
+
+export interface TrashSharedItemResponse {
+  status: string;
+  shared_item_id: string;
+  asset_id: string;
+  recoverable_until: string;
+}
+
+export interface RestoreMediaResponse {
+  status: string;
+  asset_id: string;
 }

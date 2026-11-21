@@ -643,7 +643,7 @@
   * **Verification Gate:** `pytest backend/tests/ -v` passes with all tests including new trash & restore tests.
   * **Git Checkpoint:** `git commit -m "feat(step-15.3): add shared album trash endpoint and media restore route"` + `git tag step-15.3`
 
-- [ ] **Step 15.4: Mobile Shared Album Trash API Service Call**
+- [x] **Step 15.4: Mobile Shared Album Trash API Service Call**
   * **Files:** `mobile/src/services/shared_album_api.ts`, `mobile/src/types/contracts.ts`
   * **Action:** Add `trashSharedItem()` function calling `DELETE /api/v1/shared-album/{id}/trash` with proper auth headers and contracts.
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.

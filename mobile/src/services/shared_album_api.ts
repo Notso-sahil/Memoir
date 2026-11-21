@@ -5,9 +5,16 @@
  * 1. Fetching non-removed family shared memories (GET /api/v1/shared-album)
  * 2. Sharing local/SSD memories into the shared album (POST /api/v1/media/{id}/share)
  * 3. Removing memories from the shared album view (DELETE /api/v1/shared-album/{id})
+ * 4. Trashing shared memories to SSD .trash with 30-day retention (DELETE /api/v1/shared-album/{id}/trash)
+ * 5. Restoring trashed memories (POST /api/v1/media/{id}/restore)
  */
 
-import { ShareAssetResponse, SharedAlbumResponse } from '../types/contracts';
+import {
+  RestoreMediaResponse,
+  ShareAssetResponse,
+  SharedAlbumResponse,
+  TrashSharedItemResponse,
+} from '../types/contracts';
 
 const APP_VERSION = '1.0.0';
 
@@ -91,6 +98,59 @@ export async function unshareItem(
     const errorData = await res.json().catch(() => ({}));
     const message = errorData.detail?.message || errorData.message || `HTTP ${res.status}`;
     throw new Error(`Failed to remove from shared album: ${message}`);
+  }
+
+  return await res.json();
+}
+
+/**
+ * Moves a shared memory to the SSD .trash folder (30-day retention).
+ * Can be called by any family viewer.
+ */
+export async function trashSharedItem(
+  serverBaseUrl: string,
+  token: string,
+  sharedItemId: string
+): Promise<TrashSharedItemResponse> {
+  const res = await fetch(`${serverBaseUrl}/api/v1/shared-album/${sharedItemId}/trash`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+      'X-App-Version': APP_VERSION,
+    },
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    const message = errorData.detail?.message || errorData.message || `HTTP ${res.status}`;
+    throw new Error(`Failed to trash shared memory: ${message}`);
+  }
+
+  return await res.json();
+}
+
+/**
+ * Restores a trashed media asset from .trash back to active SSD storage.
+ */
+export async function restoreMediaAsset(
+  serverBaseUrl: string,
+  token: string,
+  assetId: string
+): Promise<RestoreMediaResponse> {
+  const res = await fetch(`${serverBaseUrl}/api/v1/media/${assetId}/restore`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+      'X-App-Version': APP_VERSION,
+    },
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    const message = errorData.detail?.message || errorData.message || `HTTP ${res.status}`;
+    throw new Error(`Failed to restore memory: ${message}`);
   }
 
   return await res.json();
