@@ -245,27 +245,74 @@ npx expo start --lan --offline
 
 ## 6. Family Member Onboarding & Multi-User Accounts
 
-Memoir supports multi-user family accounts out of the box. Each family member has their own credentials and private SSD directory.
+Memoir supports multi-user family accounts out of the box. Each family member has their own credentials and private SSD directory (`storage/<username>/`).
 
-### Method A: Self-Registration from Mobile (Option A — Recommended)
-1. The family member connects their phone to your home Wi-Fi.
+### Method A: Host Administration CLI (`scripts/manage-users.ps1` — Recommended)
+You can manage all family accounts directly from Windows PowerShell using the administrative manager:
+
+#### Interactive Menu Mode
+Simply run the script with no arguments to launch the interactive manager:
+```powershell
+.\scripts\manage-users.ps1
+```
+This opens an easy 5-option interactive menu:
+```text
+  [1] List all registered family members
+  [2] Add a new family member account
+  [3] Remove a family member account
+  [4] Reset a family member's password
+  [5] Exit
+```
+
+#### Direct CLI Commands
+You can also run automated single-line commands:
+
+* **List all users & storage usage:**
+  ```powershell
+  .\scripts\manage-users.ps1 -Action List
+  ```
+  *(Displays Username, Display Name, Folder, Media Count, Storage Used in MB, Device Count, and Creation Date).*
+
+* **Add a new family member:**
+  ```powershell
+  .\scripts\manage-users.ps1 -Action Add -Username "sahil" -Password "YourPassword123" -DisplayName "Sahil"
+  ```
+  *(Creates the account in `memoir.db` and immediately provisions `[Drive]:\Memoir_SSD\storage\sahil`).*
+
+* **Remove an unnecessary user:**
+  ```powershell
+  .\scripts\manage-users.ps1 -Action Remove -Username "sarah_test" -DeleteStorage
+  ```
+  *(Deletes user record, unlinks devices/media, and permanently purges their storage directory).*
+
+* **Reset a family member's password:**
+  ```powershell
+  .\scripts\manage-users.ps1 -Action SetPassword -Username "sahil" -Password "NewSecurePassword456"
+  ```
+
+---
+
+### Method B: Self-Registration from Mobile App
+1. The family member connects their phone to your home Wi-Fi or laptop hotspot.
 2. Open the Memoir app. The vault LAN IP will auto-populate in the server field.
 3. Tap the **"Join Vault"** tab at the top of the login card.
 4. Fill in:
-   - **Your Name / Display Name:** e.g., `Mom`, `Joseph`, `Sarah`
-   - **Username:** e.g., `mom`, `joseph` (lowercase alphanumeric)
+   - **Your Name / Display Name:** e.g., `Sahil`, `Mom`, `Neha`
+   - **Username:** e.g., `sahil`, `mom` (lowercase alphanumeric)
    - **Password:** A chosen family password
-   - **Device Name:** e.g., `Mom's Galaxy S24`
+   - **Device Name:** e.g., `Sahil Pixel 8`
 5. Tap **"Join Family Vault"**.
    - Their private SSD folder `storage/<username>/` is created instantly.
    - A unique persistent device UUID is generated and saved in `expo-secure-store`.
    - The user is logged in immediately.
 
-### Method B: Pre-Provisioning from Host PC (Admin Option)
-You can also pre-create accounts directly on the host laptop:
-```powershell
-.\scripts\add-family-member.ps1 -Username "joseph" -Password "SecretPass123" -DisplayName "Joseph" -StorageQuotaGB 0
-```
+---
+
+### 🔒 Password Security & Argon2id Hashing
+Memoir treats family privacy with bank-grade security:
+* **Zero Plaintext Passwords:** Passwords are never stored on disk, never logged, and never returned in API payloads.
+* **One-Way Argon2id Hashing:** When an account is created or updated, the password is encrypted using Argon2id with a unique cryptographic salt (`m=65536, t=3, p=4`).
+* **Non-Reversible:** In the database `memoir.db`, the column `password_hash` stores strings like `$argon2id$v=19$m=65536,t=3,p=4$...`. It is mathematically impossible to reverse or decrypt this back into the original plaintext password.
 
 ---
 
