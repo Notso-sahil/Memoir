@@ -13,14 +13,16 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Platform,
   RefreshControl,
   SafeAreaView,
+  StatusBar as RNStatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { fetchSharedAlbum, unshareItem } from '../services/shared_album_api';
+import { fetchSharedAlbum, trashSharedItem, unshareItem } from '../services/shared_album_api';
 import { LocalAssetLedgerRow, SharedAlbumItem } from '../types/contracts';
 
 interface SharedAlbumScreenProps {
@@ -119,18 +121,40 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
     onSelectAsset(mockRow);
   };
 
+  const handleTrash = (item: SharedAlbumItem) => {
+    Alert.alert(
+      'Move to Vault Trash?',
+      'This media will be removed from the shared album and moved to the vault trash folder. It will be permanently deleted after 30 days.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Move to Trash',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await trashSharedItem(serverBaseUrl, token, item.shared_item_id);
+              setItems((prev) => prev.filter((i) => i.shared_item_id !== item.shared_item_id));
+              Alert.alert('Moved to Trash', 'Photo moved to vault trash. Recoverable for 30 days.');
+            } catch (err: any) {
+              Alert.alert('Trash Failed', err.message || 'Could not move media to trash.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleTileLongPress = (item: SharedAlbumItem) => {
     const isOwner = item.shared_by_user_id === currentUserId;
 
     if (isOwner) {
       Alert.alert(
-        'Remove from Shared Album',
-        'Remove this memory from the shared family album?\n\nIt will remain safely preserved in your private folder.',
+        'Shared Memory Options',
+        `Shared by you\nDate: ${new Date(item.captured_at).toLocaleDateString()}`,
         [
           { text: 'Cancel', style: 'cancel' },
           {
-            text: 'Remove from Shared',
-            style: 'destructive',
+            text: 'Remove from Shared (Keep Private)',
             onPress: async () => {
               try {
                 await unshareItem(serverBaseUrl, token, item.shared_item_id);
@@ -141,14 +165,27 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
               }
             },
           },
+          {
+            text: 'Move to Trash (30 Days)',
+            style: 'destructive',
+            onPress: () => handleTrash(item),
+          },
         ]
       );
     } else {
       Alert.alert(
-        'Shared Memory',
+        'Shared Memory Options',
         `Contributed by: ${item.shared_by_display_name}\nFolder: ${item.shared_by_folder_name}\nDate: ${new Date(
           item.captured_at
-        ).toLocaleDateString()}`
+        ).toLocaleDateString()}`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Move to Trash (30 Days)',
+            style: 'destructive',
+            onPress: () => handleTrash(item),
+          },
+        ]
       );
     }
   };
@@ -269,6 +306,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0a0a0c',
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 28) : 0,
   },
   header: {
     flexDirection: 'row',

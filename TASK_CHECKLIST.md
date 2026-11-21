@@ -649,7 +649,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-15.4): add trashSharedItem API call in shared_album_api.ts"` + `git tag step-15.4`
 
-- [ ] **Step 15.5: Mobile SharedAlbumScreen Long-Press Trash UI**
+- [x] **Step 15.5: Mobile SharedAlbumScreen Long-Press Trash UI**
   * **Files:** `mobile/src/screens/SharedAlbumScreen.tsx`
   * **Action:** Extend long-press menu on shared photo tiles so any viewer can move shared photos to trash with 30-day notice, while preserving owner-unshare.
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
