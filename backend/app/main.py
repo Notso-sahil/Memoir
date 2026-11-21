@@ -1,8 +1,12 @@
 """Memoir FastAPI Application Entry Point with Lifespan & Air-Gapped Middleware."""
 
+import asyncio
 import logging
+import sqlite3
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +25,72 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger("memoir.main")
+
+
+def purge_expired_trash(db_path: Path | None = None) -> int:
+    """Permanently deletes trashed media files whose trash_expires_at < now."""
+    settings = get_settings()
+    now_iso = datetime.now(UTC).isoformat()
+    purged_count = 0
+
+    with get_db_connection(db_path) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT id, disk_rel_path, thumb_rel_path
+            FROM media_assets
+            WHERE is_trashed = 1 AND trash_expires_at IS NOT NULL AND trash_expires_at < ?;
+            """,
+            (now_iso,),
+        )
+        expired = cursor.fetchall()
+        for row in expired:
+            asset_id = row["id"]
+            disk_rel = row["disk_rel_path"]
+            thumb_rel = row["thumb_rel_path"]
+
+            # 1. Delete file from .trash
+            trash_dest = settings.TRASH_DIR / f"{asset_id}_{Path(disk_rel).name}"
+            if trash_dest.exists():
+                try:
+                    trash_dest.unlink()
+                except OSError as e:
+                    logger.warning("Could not delete trashed file %s: %s", trash_dest, e)
+
+            # 2. Delete thumbnail if any
+            if thumb_rel:
+                thumb_file = settings.SSD_ROOT / thumb_rel
+                if thumb_file.exists():
+                    try:
+                        thumb_file.unlink()
+                    except OSError:
+                        pass
+
+            # 3. Permanently remove from database
+            cursor.execute("DELETE FROM media_assets WHERE id = ?;", (asset_id,))
+            purged_count += 1
+            logger.info("Permanently purged expired trashed asset %s.", asset_id)
+
+        conn.commit()
+
+    return purged_count
+
+
+async def _daily_trash_purge_loop() -> None:
+    """Runs daily background cleanup of expired trash items."""
+    logger.info("Starting background trash auto-purge service (30-day lifecycle)...")
+    while True:
+        try:
+            purged = purge_expired_trash()
+            if purged > 0:
+                logger.info("Auto-purge complete: %d expired assets permanently removed.", purged)
+            await asyncio.sleep(86400)
+        except asyncio.CancelledError:
+            logger.debug("Trash auto-purge service cancelled.")
+            break
+        except (OSError, sqlite3.Error, RuntimeError) as e:
+            logger.error("Error in trash auto-purge loop: %s", e)
+            await asyncio.sleep(3600)
 
 
 @asynccontextmanager
@@ -44,10 +114,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # 3. Start local mDNS broadcaster asynchronously without blocking event loop
     await start_mdns_broadcaster()
 
+    # 4. Start daily trash auto-purge background task
+    purge_task = asyncio.create_task(_daily_trash_purge_loop())
+
     yield
 
-    # 4. Graceful shutdown: stop mDNS, terminate worker pool & checkpoint SQLite WAL
+    # 5. Graceful shutdown: cancel purge task, stop mDNS, terminate worker pool & checkpoint SQLite WAL
     logger.info("Shutting down Memoir Server...")
+    purge_task.cancel()
+    try:
+        await purge_task
+    except asyncio.CancelledError:
+        pass
     await stop_mdns_broadcaster()
     shutdown_process_pool(wait=False, cancel_futures=True)
     checkpoint_wal()

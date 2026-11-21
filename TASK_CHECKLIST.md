@@ -631,7 +631,7 @@
   * **Verification Gate:** `python -m py_compile backend/app/database.py` and `pytest backend/tests/ -v`.
   * **Git Checkpoint:** `git commit -m "feat(step-15.1): schema migration v3 — add trash_expires_at to media_assets"` + `git tag step-15.1`
 
-- [ ] **Step 15.2: Backend 30-Day Trash Auto-Purge Background Task**
+- [x] **Step 15.2: Backend 30-Day Trash Auto-Purge Background Task**
   * **Files:** `backend/app/main.py`
   * **Action:** Implement `_daily_trash_purge_loop()` in `main.py` sleeping 24h, permanently removing expired trashed media files from SSD and deleting SQLite records, started in `lifespan()`.
   * **Verification Gate:** `python -m py_compile backend/app/main.py` and `pytest backend/tests/ -v`.
