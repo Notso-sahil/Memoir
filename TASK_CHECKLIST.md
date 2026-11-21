@@ -673,7 +673,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-15.8): redesign AlbumsRuleScreen with explicit Transfer to SSD button"` + `git tag step-15.8`
 
-- [ ] **Step 15.9: Full-System Verification & v2.1.8 Release Tag**
+- [x] **Step 15.9: Full-System Verification & v2.1.8 Release Tag**
   * **Action:** Full test suite execution (`pytest`, `npx tsc --noEmit`, `ruff check`, `compileall`, PowerShell AST check), clean working tree, tag `v2.1.8`, push to `ssd-backup`.
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.8 — shared album trash with 30-day purge and album-only SSD transfer"` + `git tag v2.1.8`
