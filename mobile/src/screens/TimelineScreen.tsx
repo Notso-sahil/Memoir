@@ -17,6 +17,7 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Platform,
   SafeAreaView,
   StyleSheet,
   Text,
@@ -32,11 +33,13 @@ import {
   promptFullGalleryAccess,
   runIncrementalMediaScan,
 } from '../services/scanner';
-import { LocalAssetLedgerRow, UserProfileResponse } from '../types/contracts';
+import { runFullSync } from '../services/sync_engine';
+import { DeviceOS, LocalAssetLedgerRow, UserProfileResponse } from '../types/contracts';
 
 interface TimelineScreenProps {
   serverBaseUrl: string;
   token: string;
+  deviceId?: string;
   userProfile?: UserProfileResponse | null;
   onSelectAsset?: (asset: LocalAssetLedgerRow) => void;
   onNavigateSync?: () => void;
@@ -78,6 +81,7 @@ function formatDateHeader(epochMs: number): string {
 export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   serverBaseUrl,
   token,
+  deviceId,
   userProfile,
   onSelectAsset,
   onNavigateSync,
@@ -87,6 +91,8 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPicking, setIsPicking] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isLimitedAccess, setIsLimitedAccess] = useState(false);
 
@@ -123,6 +129,39 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     loadAssets();
   }, [loadAssets]);
 
+  // Direct Vault Sync trigger
+  const handleDirectSync = async () => {
+    if (!serverBaseUrl || !token || !deviceId) {
+      if (onNavigateSync) onNavigateSync();
+      return;
+    }
+    setIsSyncing(true);
+    setSyncMessage('Starting Memoir SSD Vault sync...');
+    try {
+      const osType: DeviceOS = Platform.OS === 'ios' ? 'IOS' : 'ANDROID';
+      const summary = await runFullSync(
+        serverBaseUrl,
+        token,
+        deviceId,
+        osType,
+        (progress) => {
+          setSyncMessage(progress.statusMessage || `Transferring ${progress.currentFilename}...`);
+        }
+      );
+      setSyncMessage(null);
+      await loadAssets();
+      Alert.alert(
+        'Vault Transfer Complete',
+        `Successfully transferred ${summary.syncedCount} item(s) to SSD. (${summary.alreadyCount} verified on vault)`
+      );
+    } catch (err: any) {
+      setSyncMessage(null);
+      Alert.alert('Transfer Interrupted', err?.message || 'Could not complete transfer to SSD.');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   // Gallery photo picker import handler (100% functional in Expo Go without permissions)
   const handlePickPhotos = async () => {
     setIsPicking(true);
@@ -130,6 +169,19 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
       const res = await pickAndImportPhotosFromGallery();
       if (!res.canceled && res.importedCount > 0) {
         await loadAssets();
+        if (serverBaseUrl && token && deviceId) {
+          Alert.alert(
+            'Photos Imported',
+            `Imported ${res.importedCount} item(s) to device ledger. Would you like to transfer them to your Memoir SSD vault now?`,
+            [
+              { text: 'Later', style: 'cancel' },
+              {
+                text: 'Transfer to SSD Now ➔',
+                onPress: handleDirectSync,
+              },
+            ]
+          );
+        }
       }
     } catch (err: any) {
       console.warn('handlePickPhotos error:', err?.message);
@@ -294,8 +346,16 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               <Text style={styles.addPhotosNavText}>{isPicking ? '...' : '+ Add'}</Text>
             </TouchableOpacity>
             {onNavigateSync && (
-              <TouchableOpacity style={styles.syncNavButton} onPress={onNavigateSync}>
-                <Text style={styles.syncNavText}>Sync</Text>
+              <TouchableOpacity
+                style={[styles.syncNavButton, isSyncing && styles.syncNavButtonActive]}
+                onPress={isSyncing ? undefined : handleDirectSync}
+                disabled={isSyncing}
+              >
+                {isSyncing ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.syncNavText}>Sync</Text>
+                )}
               </TouchableOpacity>
             )}
             {onNavigateProfile && (
@@ -328,6 +388,16 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           </View>
           <Text style={styles.limitedBannerAction}>Grant ➔</Text>
         </TouchableOpacity>
+      )}
+
+      {/* Active Vault Sync Progress Banner */}
+      {isSyncing && syncMessage && (
+        <View style={styles.syncProgressBanner}>
+          <ActivityIndicator size="small" color="#4dabf7" style={{ marginRight: 10 }} />
+          <Text style={styles.syncProgressText} numberOfLines={1}>
+            {syncMessage}
+          </Text>
+        </View>
       )}
 
       {/* Grid Content */}
@@ -450,6 +520,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 6,
+  },
+  syncNavButtonActive: {
+    backgroundColor: '#1864ab',
+    minWidth: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  syncProgressBanner: {
+    backgroundColor: '#0c2d48',
+    borderBottomWidth: 1,
+    borderBottomColor: '#1971c2',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  syncProgressText: {
+    color: '#a5d8ff',
+    fontSize: 12,
+    fontWeight: '600',
+    flex: 1,
   },
   syncNavText: {
     color: '#74c0fc',

@@ -700,7 +700,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-16.3): trigger immediate vault transfer on Transfer to SSD button in AlbumsRuleScreen.tsx"` + `git tag step-16.3`
 
-- [ ] **Step 16.4: Immediate Transfer Trigger on "+ Add" & Sync Button in `TimelineScreen.tsx`**
+- [x] **Step 16.4: Immediate Transfer Trigger on "+ Add" & Sync Button in `TimelineScreen.tsx`**
   * **Files:** `mobile/src/screens/TimelineScreen.tsx`
   * **Action:** Prompt immediate vault transfer after picking photos via gallery picker, and make Timeline header "Sync" button directly start sync.
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
