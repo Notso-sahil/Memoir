@@ -106,16 +106,21 @@ def seed_user(
     display_name: str,
     storage_quota_bytes: int = 0,
 ) -> str:
-    """Seeds or updates a family user in the database."""
+    """Seeds or updates a family user in the database and ensures storage directory exists."""
+    settings = get_settings()
     now_iso = datetime.now(UTC).isoformat()
     hashed = hash_password(password)
+    folder_name = username.lower().strip()
+
+    # Ensure user's physical storage directory exists on the SSD
+    user_storage = settings.STORAGE_DIR / folder_name
+    user_storage.mkdir(parents=True, exist_ok=True)
 
     with get_db_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT id FROM users WHERE username = ?;", (username,))
         row = cursor.fetchone()
 
-        folder_name = username.lower().strip()
         if row:
             user_id = row["id"]
             cursor.execute(
