@@ -667,7 +667,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-15.7): add transfer_queued column and markAlbumAssetsForTransfer query"` + `git tag step-15.7`
 
-- [ ] **Step 15.8: Mobile AlbumsRuleScreen Redesign — Transfer to SSD Action**
+- [x] **Step 15.8: Mobile AlbumsRuleScreen Redesign — Transfer to SSD Action**
   * **Files:** `mobile/src/screens/AlbumsRuleScreen.tsx`
   * **Action:** Redesign album rows to replace auto-sync switches with explicit "Transfer to SSD" buttons and "Queued ✓" badges.
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.

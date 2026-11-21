@@ -1,8 +1,8 @@
 /**
  * Album Include / Exclude Rule Engine Screen for Memoir Mobile.
  *
- * Allows family members to toggle which albums are automatically backed up
- * vs which are excluded from server transfers.
+ * Allows family members to selectively transfer specific albums to the SSD vault.
+ * All newly discovered photos remain on device only until explicitly transferred.
  */
 
 import { StatusBar } from 'expo-status-bar';
@@ -11,14 +11,19 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Platform,
   SafeAreaView,
+  StatusBar as RNStatusBar,
   StyleSheet,
-  Switch,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { getAllAlbumRules, setAlbumInclusion } from '../db/ledger_queries';
+import {
+  getAllAlbumRules,
+  markAlbumAssetsForTransfer,
+  setAlbumTransferQueued,
+} from '../db/ledger_queries';
 import { scanAndSyncAlbumRules } from '../services/scanner';
 import { AlbumSyncRuleRow } from '../types/contracts';
 
@@ -46,15 +51,19 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({ onBack }) =>
     loadRules();
   }, [loadRules]);
 
-  const handleToggle = async (albumId: string, currentValue: number) => {
-    const newValue = currentValue === 1 ? false : true;
+  const handleTransfer = async (album: AlbumSyncRuleRow) => {
     try {
-      await setAlbumInclusion(albumId, newValue);
+      const queuedCount = await markAlbumAssetsForTransfer(album.album_id);
+      await setAlbumTransferQueued(album.album_id, true);
       setAlbums((prev) =>
-        prev.map((a) => (a.album_id === albumId ? { ...a, is_included: newValue ? 1 : 0 } : a))
+        prev.map((a) => (a.album_id === album.album_id ? { ...a, transfer_queued: 1 } : a))
+      );
+      Alert.alert(
+        'Album Queued for Transfer',
+        `Queued ${queuedCount} photo(s)/video(s) from "${album.album_title}" for SSD transfer.\n\nConnect to your home vault or tap Sync to start uploading.`
       );
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to update album rule');
+      Alert.alert('Transfer Error', err.message || 'Failed to queue album for transfer');
     }
   };
 
@@ -71,23 +80,39 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({ onBack }) =>
   };
 
   const renderItem = ({ item }: { item: AlbumSyncRuleRow }) => {
-    const isIncluded = item.is_included === 1;
+    const isQueued = item.transfer_queued === 1;
 
     return (
       <View style={styles.albumRow}>
         <View style={styles.albumInfo}>
           <Text style={styles.albumTitle}>{item.album_title}</Text>
           <Text style={styles.albumSubtitle}>
-            {item.asset_count} items • {isIncluded ? 'Auto-Sync to SSD' : 'Local Only'}
+            {item.asset_count} items • {isQueued ? 'Queued for Vault' : 'Device Only'}
           </Text>
         </View>
 
-        <Switch
-          value={isIncluded}
-          onValueChange={() => handleToggle(item.album_id, item.is_included)}
-          trackColor={{ false: '#343a40', true: '#2b8a3e' }}
-          thumbColor={isIncluded ? '#a9e34b' : '#ced4da'}
-        />
+        {isQueued ? (
+          <View style={styles.actionGroup}>
+            <View style={styles.queuedBadge}>
+              <Text style={styles.queuedBadgeText}>✓ Queued</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.retransferButton}
+              onPress={() => handleTransfer(item)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.retransferButtonText}>Sync New</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={styles.transferButton}
+            onPress={() => handleTransfer(item)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.transferButtonText}>Transfer to SSD</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   };
@@ -103,7 +128,7 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({ onBack }) =>
             <Text style={styles.backButtonText}>← Back</Text>
           </TouchableOpacity>
         )}
-        <Text style={styles.headerTitle}>Album Backup Rules</Text>
+        <Text style={styles.headerTitle}>Album Vault Transfer</Text>
         <TouchableOpacity onPress={handleRescan} style={styles.rescanButton} disabled={isRescanning}>
           {isRescanning ? (
             <ActivityIndicator size="small" color="#4dabf7" />
@@ -115,10 +140,10 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({ onBack }) =>
 
       {/* Info Callout */}
       <View style={styles.infoCallout}>
-        <Text style={styles.infoTitle}>Selective Vault Archiving</Text>
+        <Text style={styles.infoTitle}>Selective Album Vault Transfer</Text>
         <Text style={styles.infoBody}>
-          Included albums are automatically queued for backup to the Memoir SSD. Excluded albums stay
-          on your phone and are never transmitted over your home network.
+          Memoir does not automatically upload your entire gallery. Only albums you choose to transfer
+          are archived onto your home SSD vault. Tap "Transfer to SSD" to queue an album.
         </Text>
       </View>
 
@@ -150,6 +175,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#121212',
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 28) : 0,
   },
   header: {
     height: 56,
@@ -226,6 +252,41 @@ const styles = StyleSheet.create({
     color: '#868e96',
     fontSize: 12,
     marginTop: 4,
+  },
+  actionGroup: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  transferButton: {
+    backgroundColor: '#1971c2',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 6,
+  },
+  transferButtonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  queuedBadge: {
+    backgroundColor: '#2b8a3e',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  queuedBadgeText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  retransferButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  retransferButtonText: {
+    color: '#74c0fc',
+    fontSize: 11,
+    fontWeight: '600',
   },
   centerContainer: {
     flex: 1,
