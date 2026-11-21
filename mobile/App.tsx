@@ -53,8 +53,21 @@ export default function App() {
   const [deviceId, setDeviceId] = useState<string>('');
   const [userProfile, setUserProfile] = useState<UserProfileResponse | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [selectedAsset, setSelectedAsset] = useState<LocalAssetLedgerRow | null>(null);
+  const [viewerAssets, setViewerAssets] = useState<LocalAssetLedgerRow[]>([]);
+  const [viewerIndex, setViewerIndex] = useState<number>(0);
+  const [isViewerOpen, setIsViewerOpen] = useState<boolean>(false);
   const [isInitializing, setIsInitializing] = useState(true);
+
+  const handleOpenViewer = (
+    asset: LocalAssetLedgerRow,
+    index: number = 0,
+    assetList?: LocalAssetLedgerRow[]
+  ) => {
+    const list = assetList && assetList.length > 0 ? assetList : [asset];
+    setViewerAssets(list);
+    setViewerIndex(Math.max(0, index));
+    setIsViewerOpen(true);
+  };
 
   useEffect(() => {
     let isSubscribed = true;
@@ -63,7 +76,23 @@ export default function App() {
         .then((profile) => {
           if (isSubscribed) setUserProfile(profile);
         })
-        .catch(() => {});
+        .catch(async (err: any) => {
+          console.warn('Profile fetch warning:', err?.message);
+          if (
+            err?.message?.includes('401') ||
+            err?.message?.includes('404') ||
+            err?.message?.includes('USER_NOT_FOUND') ||
+            err?.message?.includes('Unauthorized')
+          ) {
+            if (isSubscribed) {
+              setToken('');
+              setUserProfile(null);
+              try {
+                await SecureStore.deleteItemAsync(SECURE_STORE_TOKEN_KEY);
+              } catch {}
+            }
+          }
+        });
     }
     return () => {
       isSubscribed = false;
@@ -181,7 +210,7 @@ export default function App() {
             token={token}
             deviceId={deviceId}
             userProfile={userProfile}
-            onSelectAsset={(asset) => setSelectedAsset(asset)}
+            onSelectAsset={(asset, idx, list) => handleOpenViewer(asset, idx ?? 0, list)}
             onNavigateSync={() => setActiveTab('sync')}
             onNavigateProfile={() => setIsProfileOpen(true)}
           />
@@ -192,7 +221,7 @@ export default function App() {
             serverBaseUrl={serverBaseUrl}
             token={token}
             currentUserId={userProfile?.user_id || ''}
-            onSelectAsset={(asset) => setSelectedAsset(asset)}
+            onSelectAsset={(asset, idx, list) => handleOpenViewer(asset, idx ?? 0, list)}
             onNavigateProfile={() => setIsProfileOpen(true)}
           />
         )}
@@ -203,7 +232,7 @@ export default function App() {
             token={token}
             displayName={userProfile?.display_name || ''}
             folderName={userProfile?.folder_name || ''}
-            onSelectAsset={(asset) => setSelectedAsset(asset)}
+            onSelectAsset={(asset, idx, list) => handleOpenViewer(asset, idx ?? 0, list)}
             onNavigateProfile={() => setIsProfileOpen(true)}
           />
         )}
@@ -236,13 +265,17 @@ export default function App() {
         )}
       </View>
 
-      {/* Full-Screen High-Resolution Media Viewer Modal */}
+      {/* Full-Screen High-Resolution Swipeable Media Viewer Modal */}
       <MediaViewerModal
-        visible={Boolean(selectedAsset)}
-        asset={selectedAsset}
+        visible={isViewerOpen}
+        assets={viewerAssets}
+        initialIndex={viewerIndex}
         serverBaseUrl={serverBaseUrl}
         token={token}
-        onClose={() => setSelectedAsset(null)}
+        onClose={() => {
+          setIsViewerOpen(false);
+          setViewerAssets([]);
+        }}
       />
 
       {/* Profile & Account Modal */}
@@ -256,10 +289,13 @@ export default function App() {
           serverBaseUrl={serverBaseUrl}
           token={token}
           onProfileUpdated={(updated) => setUserProfile(updated)}
-          onSignOut={() => {
+          onSignOut={async () => {
             setToken('');
             setUserProfile(null);
             setIsProfileOpen(false);
+            try {
+              await SecureStore.deleteItemAsync(SECURE_STORE_TOKEN_KEY);
+            } catch {}
           }}
           onBack={() => setIsProfileOpen(false)}
         />
