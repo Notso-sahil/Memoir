@@ -208,7 +208,13 @@ export default function App() {
         )}
 
         {activeTab === 'albums' && (
-          <AlbumsRuleScreen onBack={() => setActiveTab('timeline')} />
+          <AlbumsRuleScreen
+            serverBaseUrl={serverBaseUrl}
+            token={token}
+            deviceId={deviceId}
+            onBack={() => setActiveTab('timeline')}
+            onNavigateSync={() => setActiveTab('sync')}
+          />
         )}
 
         {activeTab === 'sync' && (

@@ -694,7 +694,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-16.2): implement native chunk upload via FileSystem.uploadAsync in sync_engine.ts"` + `git tag step-16.2`
 
-- [ ] **Step 16.3: Immediate Transfer Action in `AlbumsRuleScreen.tsx`**
+- [x] **Step 16.3: Immediate Transfer Action in `AlbumsRuleScreen.tsx`**
   * **Files:** `mobile/src/screens/AlbumsRuleScreen.tsx`, `mobile/App.tsx`
   * **Action:** Pass vault connection props (`serverBaseUrl`, `token`, `deviceId`) to `AlbumsRuleScreen` and trigger vault upload immediately when user taps "Transfer to SSD".
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
