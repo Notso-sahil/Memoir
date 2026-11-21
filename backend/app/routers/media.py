@@ -17,6 +17,7 @@ from app.schemas import (
     DeviceStatusUpdateRequest,
     DeviceStatusUpdateResponse,
     MediaType,
+    RestoreMediaResponse,
     TimelineItem,
     TimelineResponse,
     TokenPayload,
@@ -320,10 +321,10 @@ async def trash_media(
         cursor.execute(
             """
             UPDATE media_assets
-            SET is_trashed = 1, trashed_at = ?
+            SET is_trashed = 1, trashed_at = ?, trash_expires_at = ?
             WHERE id = ?;
             """,
-            (now_iso, asset_id),
+            (now_iso, recoverable_until, asset_id),
         )
         conn.commit()
 
@@ -332,3 +333,54 @@ async def trash_media(
         "status": "MOVED_TO_SSD_TRASH",
         "recoverable_until": recoverable_until,
     }
+
+
+@router.post("/{asset_id}/restore", response_model=RestoreMediaResponse)
+async def restore_media(
+    asset_id: str,
+    current_user: CurrentUser,
+) -> RestoreMediaResponse:
+    """
+    Restores an asset from the SSD .trash folder back to its active storage location.
+    Clears is_trashed and trash_expires_at, and restores server_protection_lock = 1.
+    """
+    settings = get_settings()
+    user_id = current_user.sub
+
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT disk_rel_path, is_trashed, user_id FROM media_assets WHERE id = ?;",
+            (asset_id,),
+        )
+        row = cursor.fetchone()
+
+        if not row:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"error_code": "ASSET_NOT_FOUND", "message": "Asset not found.", "recoverable": False},
+            )
+
+        if row["is_trashed"] == 0:
+            return RestoreMediaResponse(status="NOT_TRASHED", asset_id=asset_id)
+
+        disk_rel = row["disk_rel_path"]
+        trash_file = settings.TRASH_DIR / f"{asset_id}_{Path(disk_rel).name}"
+        active_dest = settings.SSD_ROOT / disk_rel
+
+        if trash_file.exists():
+            active_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(trash_file), str(active_dest))
+
+        cursor.execute(
+            """
+            UPDATE media_assets
+            SET is_trashed = 0, trashed_at = NULL, trash_expires_at = NULL, server_protection_lock = 1
+            WHERE id = ?;
+            """,
+            (asset_id,),
+        )
+        conn.commit()
+
+    logger.info("Asset %s restored from .trash folder by user %s.", asset_id, user_id)
+    return RestoreMediaResponse(status="RESTORED", asset_id=asset_id)

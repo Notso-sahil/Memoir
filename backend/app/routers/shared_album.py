@@ -1,13 +1,16 @@
 """Shared Album Endpoints for Multi-User Family Collaboration."""
 
 import logging
+import shutil
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth import get_current_user
+from app.config import get_settings
 from app.database import get_db_connection
 from app.schemas import (
     MediaType,
@@ -15,6 +18,7 @@ from app.schemas import (
     SharedAlbumItem,
     SharedAlbumResponse,
     TokenPayload,
+    TrashSharedItemResponse,
 )
 
 logger = logging.getLogger("memoir.shared_album")
@@ -261,3 +265,93 @@ async def unshare_item(
 
     logger.info("Shared item %s unshared by user %s (asset %s preserved in private folder).", shared_item_id, current_user.sub, asset_id)
     return {"removed": True, "shared_item_id": shared_item_id}
+
+
+@router.delete("/shared-album/{shared_item_id}/trash", response_model=TrashSharedItemResponse)
+async def trash_shared_album_item(
+    shared_item_id: str,
+    current_user: CurrentUser,
+) -> TrashSharedItemResponse:
+    """
+    Moves a shared memory to the SSD .trash folder.
+    Retained for 30 days before permanent auto-purge.
+    Any authenticated family member with access to the shared album can initiate this.
+    """
+    settings = get_settings()
+    now = datetime.now(UTC)
+    now_iso = now.isoformat()
+    recoverable_until = (now + timedelta(days=30)).isoformat()
+
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT s.id, s.media_asset_id, s.is_removed, m.disk_rel_path, m.is_trashed
+            FROM shared_album_items s
+            JOIN media_assets m ON s.media_asset_id = m.id
+            WHERE s.id = ?;
+            """,
+            (shared_item_id,),
+        )
+        row = cursor.fetchone()
+
+        if not row:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"error_code": "SHARED_ITEM_NOT_FOUND", "message": "Shared item not found.", "recoverable": False},
+            )
+
+        asset_id = row["media_asset_id"]
+        disk_rel = row["disk_rel_path"]
+
+        # If already trashed:
+        if row["is_trashed"] == 1:
+            return TrashSharedItemResponse(
+                status="ALREADY_IN_TRASH",
+                shared_item_id=shared_item_id,
+                asset_id=asset_id,
+                recoverable_until=recoverable_until,
+            )
+
+        src_file = settings.SSD_ROOT / disk_rel
+        trash_dir = settings.TRASH_DIR
+        trash_dir.mkdir(parents=True, exist_ok=True)
+        trash_dest = trash_dir / f"{asset_id}_{Path(disk_rel).name}"
+
+        if src_file.exists():
+            shutil.move(str(src_file), str(trash_dest))
+
+        # Update media_assets: set is_trashed = 1, trashed_at, trash_expires_at, server_protection_lock = 0
+        cursor.execute(
+            """
+            UPDATE media_assets
+            SET is_trashed = 1, trashed_at = ?, trash_expires_at = ?, server_protection_lock = 0
+            WHERE id = ?;
+            """,
+            (now_iso, recoverable_until, asset_id),
+        )
+
+        # Mark shared item as removed
+        cursor.execute(
+            """
+            UPDATE shared_album_items
+            SET is_removed = 1, removed_at = ?, removed_by_user_id = ?
+            WHERE id = ?;
+            """,
+            (now_iso, current_user.sub, shared_item_id),
+        )
+        conn.commit()
+
+    logger.info(
+        "Shared item %s (asset %s) moved to SSD .trash folder by user %s (recoverable until %s).",
+        shared_item_id,
+        asset_id,
+        current_user.sub,
+        recoverable_until,
+    )
+    return TrashSharedItemResponse(
+        status="MOVED_TO_SSD_TRASH",
+        shared_item_id=shared_item_id,
+        asset_id=asset_id,
+        recoverable_until=recoverable_until,
+    )

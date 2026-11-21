@@ -277,3 +277,17 @@ class ShareAssetResponse(BaseModel):
     shared_item_id: str
     asset_id: str
     shared_at: str
+
+
+class TrashSharedItemResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    status: str
+    shared_item_id: str
+    asset_id: str
+    recoverable_until: str
+
+
+class RestoreMediaResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    status: str
+    asset_id: str

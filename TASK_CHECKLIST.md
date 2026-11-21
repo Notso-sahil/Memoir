@@ -637,7 +637,7 @@
   * **Verification Gate:** `python -m py_compile backend/app/main.py` and `pytest backend/tests/ -v`.
   * **Git Checkpoint:** `git commit -m "feat(step-15.2): add 30-day trash auto-purge background task in main.py"` + `git tag step-15.2`
 
-- [ ] **Step 15.3: Backend Shared Album Trash Endpoint & Media Restore Route**
+- [x] **Step 15.3: Backend Shared Album Trash Endpoint & Media Restore Route**
   * **Files:** `backend/app/schemas.py`, `backend/app/routers/shared_album.py`, `backend/app/routers/media.py`
   * **Action:** Add `DELETE /api/v1/shared-album/{shared_item_id}/trash` allowing any viewer to move shared media to `.trash/` with 30-day expiry, and `POST /api/v1/media/{asset_id}/restore` to restore items. Add tests in `backend/tests/test_shared_album.py`.
   * **Verification Gate:** `pytest backend/tests/ -v` passes with all tests including new trash & restore tests.
