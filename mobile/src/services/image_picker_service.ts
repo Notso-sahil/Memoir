@@ -6,7 +6,7 @@
  */
 
 import * as Crypto from 'expo-crypto';
-import { File } from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { upsertDiscoveredAsset } from '../db/ledger_queries';
 import { LocalAssetLedgerRow, MediaType } from '../types/contracts';
@@ -47,9 +47,12 @@ export async function pickAndImportPhotosFromGallery(): Promise<PickerImportResu
 
         if (fileSize === 0) {
           try {
-            const file = new File(uri);
-            const buf = await file.arrayBuffer();
-            fileSize = buf.byteLength;
+            const info = await FileSystem.getInfoAsync(uri);
+            if (info.exists && typeof info.size === 'number' && info.size > 0) {
+              fileSize = info.size;
+            } else {
+              fileSize = 1024 * 1024;
+            }
           } catch {
             fileSize = 1024 * 1024; // Fallback estimate
           }

@@ -678,6 +678,39 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.8 — shared album trash with 30-day purge and album-only SSD transfer"` + `git tag v2.1.8`
 
+---
+
+## PHASE 16: Resilient Mobile-to-SSD Transfer Pipeline (v2.1.9)
+
+- [x] **Step 16.1: Implement Universal File Staging & SHA-256 Hashing in `sync_engine.ts`**
+  * **Files:** `mobile/src/services/sync_engine.ts`, `mobile/src/services/image_picker_service.ts`
+  * **Action:** Implement `ensureLocalFileUri()` and robust `computeAssetSha256()` with `expo-file-system/legacy` supporting both `content://` and `file://` schemes. Prevent silent candidate drop in `runFullSync()`.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-16.1): implement universal file staging and robust sha256 calculation in sync_engine.ts"` + `git tag step-16.1`
+
+- [x] **Step 16.2: Implement Native Chunk Upload via `FileSystem.uploadAsync` in `sync_engine.ts`**
+  * **Files:** `mobile/src/services/sync_engine.ts`
+  * **Action:** Replace `fetch(ArrayBuffer)` with native `FileSystem.uploadAsync` using `uploadType: BINARY_CONTENT` and `httpMethod: 'PUT'`. Add detailed console logging.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-16.2): implement native chunk upload via FileSystem.uploadAsync in sync_engine.ts"` + `git tag step-16.2`
+
+- [ ] **Step 16.3: Immediate Transfer Action in `AlbumsRuleScreen.tsx`**
+  * **Files:** `mobile/src/screens/AlbumsRuleScreen.tsx`, `mobile/App.tsx`
+  * **Action:** Pass vault connection props (`serverBaseUrl`, `token`, `deviceId`) to `AlbumsRuleScreen` and trigger vault upload immediately when user taps "Transfer to SSD".
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-16.3): trigger immediate vault transfer on Transfer to SSD button in AlbumsRuleScreen.tsx"` + `git tag step-16.3`
+
+- [ ] **Step 16.4: Immediate Transfer Trigger on "+ Add" & Sync Button in `TimelineScreen.tsx`**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:** Prompt immediate vault transfer after picking photos via gallery picker, and make Timeline header "Sync" button directly start sync.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-16.4): add immediate transfer prompt to picker and direct sync to TimelineScreen header"` + `git tag step-16.4`
+
+- [ ] **Step 16.5: Full-System Verification & v2.1.9 Release Tag**
+  * **Action:** Full test suite execution (`pytest`, `npx tsc --noEmit`, `ruff check`, `compileall`, PowerShell AST check), clean working tree, tag `v2.1.9`, push to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.9 — resilient mobile-to-ssd media transfer pipeline"` + `git tag v2.1.9`
+
 
 
 

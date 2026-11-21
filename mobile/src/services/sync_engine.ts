@@ -11,7 +11,7 @@
  */
 
 import * as Crypto from 'expo-crypto';
-import { File } from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
   enqueueUploadSession,
@@ -52,6 +52,79 @@ function bufferToHex(buffer: ArrayBuffer): string {
 }
 
 /**
+ * Cross-platform Base64 string to Uint8Array decoder.
+ */
+export function base64ToUint8Array(base64: string): Uint8Array {
+  if (typeof atob === 'function') {
+    const binaryString = atob(base64);
+    const len = binaryString.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const lookup = new Uint8Array(256);
+  for (let i = 0; i < chars.length; i++) {
+    lookup[chars.charCodeAt(i)] = i;
+  }
+  let bufferLength = base64.length * 0.75;
+  if (base64[base64.length - 1] === '=') {
+    bufferLength--;
+    if (base64[base64.length - 2] === '=') bufferLength--;
+  }
+  const bytes = new Uint8Array(bufferLength);
+  let p = 0;
+  for (let i = 0; i < base64.length; i += 4) {
+    const encoded1 = lookup[base64.charCodeAt(i)];
+    const encoded2 = lookup[base64.charCodeAt(i + 1)];
+    const encoded3 = lookup[base64.charCodeAt(i + 2)];
+    const encoded4 = lookup[base64.charCodeAt(i + 3)];
+    bytes[p++] = (encoded1 << 2) | (encoded2 >> 4);
+    bytes[p++] = ((encoded2 & 15) << 4) | (encoded3 >> 2);
+    bytes[p++] = ((encoded3 & 3) << 6) | (encoded4 & 63);
+  }
+  return bytes;
+}
+
+/**
+ * Ensures an asset URI is accessible as a local file:/// URI.
+ * If uri is content:// (from Android Photo Picker or MediaLibrary), stages
+ * a cached copy in FileSystem.cacheDirectory.
+ */
+export async function ensureLocalFileUri(
+  uri: string,
+  filename: string
+): Promise<{ localUri: string; isTemp: boolean; sizeBytes: number }> {
+  try {
+    if (uri.startsWith('file://')) {
+      const info = await FileSystem.getInfoAsync(uri);
+      return {
+        localUri: uri,
+        isTemp: false,
+        sizeBytes: info.exists && typeof info.size === 'number' ? info.size : 0,
+      };
+    }
+
+    // content://, ph://, or other custom scheme: stage copy in cacheDirectory
+    const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const tempPath = `${FileSystem.cacheDirectory}memoir_stage_${Date.now()}_${safeName}`;
+    await FileSystem.copyAsync({ from: uri, to: tempPath });
+    const info = await FileSystem.getInfoAsync(tempPath);
+    return {
+      localUri: tempPath,
+      isTemp: true,
+      sizeBytes: info.exists && typeof info.size === 'number' ? info.size : 0,
+    };
+  } catch (err: any) {
+    console.warn(`[SyncEngine] ensureLocalFileUri fallback warning for ${uri}:`, err?.message);
+    return { localUri: uri, isTemp: false, sizeBytes: 0 };
+  }
+}
+
+/**
  * Resolves accurate MIME type from file extension for native video/image streaming.
  */
 export function inferMimeType(filename: string, mediaType: MediaType): string {
@@ -84,20 +157,45 @@ export function inferMimeType(filename: string, mediaType: MediaType): string {
 
 /**
  * Computes SHA-256 hash lazily for a local media asset.
+ * Supports both content:// and file:// schemes reliably.
  */
-export async function computeAssetSha256(asset: LocalAssetLedgerRow): Promise<{ hash: string; sizeBytes: number }> {
+export async function computeAssetSha256(
+  asset: LocalAssetLedgerRow
+): Promise<{ hash: string; sizeBytes: number }> {
   if (!asset.local_uri) {
     throw new Error(`Asset ${asset.device_asset_id} has no local URI`);
   }
 
-  const file = new File(asset.local_uri);
-  const buffer = await file.arrayBuffer();
-  const hashBuffer = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, buffer);
-  const hash = bufferToHex(hashBuffer);
-  const sizeBytes = buffer.byteLength;
+  const { localUri, isTemp, sizeBytes: knownSize } = await ensureLocalFileUri(
+    asset.local_uri,
+    asset.filename
+  );
 
-  await updateAssetSha256(asset.device_asset_id, hash, sizeBytes);
-  return { hash, sizeBytes };
+  try {
+    const base64 = await FileSystem.readAsStringAsync(localUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    const bytes = base64ToUint8Array(base64);
+    const hashBuffer = await Crypto.digest(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      bytes.buffer as ArrayBuffer
+    );
+    const hash = bufferToHex(hashBuffer);
+    const sizeBytes = bytes.byteLength || knownSize;
+
+    await updateAssetSha256(asset.device_asset_id, hash, sizeBytes);
+    console.log(
+      `[SyncEngine] Computed SHA256 for ${asset.filename}: ${hash.substring(0, 16)}... (${sizeBytes} bytes)`
+    );
+    return { hash, sizeBytes };
+  } catch (err: any) {
+    console.error(`[SyncEngine] Failed to compute SHA256 for ${asset.filename} (${localUri}):`, err?.message);
+    throw err;
+  } finally {
+    if (isTemp) {
+      await FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
+    }
+  }
 }
 
 /**
@@ -150,79 +248,9 @@ export async function performDeltaCheckHandshake(
   return data.need_upload;
 }
 
-interface StreamChunkBuffer {
-  reader: ReadableStreamDefaultReader<Uint8Array>;
-  leftover: Uint8Array | null;
-  leftoverOffset: number;
-  done: boolean;
-}
-
-async function readChunkFromStream(
-  state: StreamChunkBuffer,
-  chunkSize: number
-): Promise<Uint8Array | null> {
-  if (state.done && (!state.leftover || state.leftoverOffset >= state.leftover.length)) {
-    return null;
-  }
-
-  const parts: Uint8Array[] = [];
-  let collected = 0;
-
-  if (state.leftover && state.leftoverOffset < state.leftover.length) {
-    const remainingInLeftover = state.leftover.length - state.leftoverOffset;
-    if (remainingInLeftover <= chunkSize) {
-      parts.push(state.leftover.subarray(state.leftoverOffset));
-      collected += remainingInLeftover;
-      state.leftover = null;
-      state.leftoverOffset = 0;
-    } else {
-      parts.push(state.leftover.subarray(state.leftoverOffset, state.leftoverOffset + chunkSize));
-      state.leftoverOffset += chunkSize;
-      collected += chunkSize;
-      return parts[0];
-    }
-  }
-
-  while (collected < chunkSize && !state.done) {
-    const { done, value } = await state.reader.read();
-    if (done) {
-      state.done = true;
-      break;
-    }
-    if (!value || value.length === 0) continue;
-
-    const needed = chunkSize - collected;
-    if (value.length <= needed) {
-      parts.push(value);
-      collected += value.length;
-    } else {
-      parts.push(value.subarray(0, needed));
-      state.leftover = value;
-      state.leftoverOffset = needed;
-      collected += needed;
-      break;
-    }
-  }
-
-  if (parts.length === 0) {
-    return null;
-  }
-
-  if (parts.length === 1) {
-    return parts[0];
-  }
-
-  const combined = new Uint8Array(collected);
-  let pos = 0;
-  for (const part of parts) {
-    combined.set(part, pos);
-    pos += part.length;
-  }
-  return combined;
-}
-
 /**
  * Uploads a single chunk with up to 3 attempts and exponential backoff (1s, 2s, 4s).
+ * Utilizes native FileSystem.uploadAsync for binary background upload without memory bloat.
  */
 export async function retryChunkUpload(
   serverBaseUrl: string,
@@ -231,7 +259,7 @@ export async function retryChunkUpload(
   osType: DeviceOS,
   sessionId: string,
   chunkIndex: number,
-  chunkBuffer: ArrayBuffer,
+  chunkFileUri: string,
   chunkSha256: string,
   maxAttempts: number = 3
 ): Promise<void> {
@@ -240,28 +268,32 @@ export async function retryChunkUpload(
 
   while (attempt < maxAttempts) {
     try {
-      const chunkRes = await fetch(`${serverBaseUrl}/api/v1/upload/chunk/${sessionId}`, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/octet-stream',
-          'X-App-Version': APP_VERSION,
-          'X-Device-OS': osType,
-          'X-Device-ID': deviceId,
-          'X-Chunk-Index': String(chunkIndex),
-          'X-Chunk-SHA256': chunkSha256,
-        },
-        body: chunkBuffer,
-      });
+      const res = await FileSystem.uploadAsync(
+        `${serverBaseUrl}/api/v1/upload/chunk/${sessionId}`,
+        chunkFileUri,
+        {
+          httpMethod: 'PUT',
+          uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'X-App-Version': APP_VERSION,
+            'X-Device-OS': osType,
+            'X-Device-ID': deviceId,
+            'X-Chunk-Index': String(chunkIndex),
+            'X-Chunk-SHA256': chunkSha256,
+          },
+        }
+      );
 
-      if (!chunkRes.ok) {
-        throw new Error(`Chunk ${chunkIndex} upload failed with HTTP ${chunkRes.status}`);
+      if (res.status >= 200 && res.status < 300) {
+        return;
       }
 
-      return;
-    } catch (err) {
+      throw new Error(`Chunk ${chunkIndex} upload failed with HTTP ${res.status}: ${res.body}`);
+    } catch (err: any) {
       lastError = err instanceof Error ? err : new Error(String(err));
       attempt++;
+      console.warn(`[SyncEngine] Chunk ${chunkIndex} attempt ${attempt} failed: ${lastError.message}`);
       if (attempt < maxAttempts) {
         const backoffMs = 1000 * Math.pow(2, attempt - 1);
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
@@ -274,7 +306,7 @@ export async function retryChunkUpload(
 
 /**
  * Uploads an asset in 8 MB chunks with resumption support.
- * Uses a ReadableStreamDefaultReader to stream 8 MB slices, keeping peak JS memory <= 8 MB.
+ * Reliably stages content:// URIs and uploads native binary slices to the FastAPI vault.
  */
 export async function uploadAssetInChunks(
   serverBaseUrl: string,
@@ -288,8 +320,8 @@ export async function uploadAssetInChunks(
     throw new Error(`Asset ${asset.device_asset_id} missing URI or SHA-256`);
   }
 
-  const file = new File(asset.local_uri);
-  const totalSizeBytes = asset.file_size_bytes || (file as any).size || 0;
+  const { localUri, isTemp, sizeBytes } = await ensureLocalFileUri(asset.local_uri, asset.filename);
+  const totalSizeBytes = asset.file_size_bytes || sizeBytes || 0;
 
   // Check if an interrupted session exists for this asset
   let activeSession = await getActiveUploadSession(asset.device_asset_id);
@@ -311,6 +343,8 @@ export async function uploadAssetInChunks(
       captured_at: new Date(asset.captured_at).toISOString(),
     };
 
+    console.log(`[SyncEngine] Initializing upload for ${asset.filename} (${totalSizeBytes} bytes, ${totalChunks} chunks)...`);
+
     const initRes = await fetch(`${serverBaseUrl}/api/v1/upload/init`, {
       method: 'POST',
       headers: {
@@ -324,7 +358,8 @@ export async function uploadAssetInChunks(
     });
 
     if (!initRes.ok) {
-      throw new Error(`Upload init failed with HTTP ${initRes.status}`);
+      const errBody = await initRes.text().catch(() => '');
+      throw new Error(`Upload init failed with HTTP ${initRes.status}: ${errBody}`);
     }
 
     const initData: UploadInitResponse = await initRes.json();
@@ -345,70 +380,77 @@ export async function uploadAssetInChunks(
     });
   }
 
-  // Stream each chunk sequentially with memory-safe reader
-  const stream = typeof file.readableStream === 'function' ? file.readableStream() : file.stream();
-  const reader = stream.getReader();
-  const streamState: StreamChunkBuffer = {
-    reader,
-    leftover: null,
-    leftoverOffset: 0,
-    done: false,
-  };
-
   try {
-    let chunkIndex = 0;
-    while (true) {
-      const chunkSlice = await readChunkFromStream(streamState, chunkSize);
-      if (!chunkSlice) {
-        break;
-      }
-
+    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
       if (chunkIndex <= lastCompleted) {
         // Chunk already verified on server: skip (instant resumption)
-        chunkIndex++;
         continue;
       }
 
-      const chunkBuffer = (chunkSlice.buffer.slice(
-        chunkSlice.byteOffset,
-        chunkSlice.byteOffset + chunkSlice.byteLength
-      )) as ArrayBuffer;
+      const offset = chunkIndex * chunkSize;
+      const currentChunkLength = Math.min(chunkSize, totalSizeBytes - offset);
+      let chunkFileToUpload = localUri;
+      let tempChunkFile: string | null = null;
+      let chunkSha256 = asset.sha256_hash;
 
-      const chunkHashBuffer = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, chunkBuffer);
-      const chunkSha256 = bufferToHex(chunkHashBuffer);
+      if (totalChunks > 1) {
+        // Sliced chunk for large multi-chunk videos/files
+        const chunkBase64 = await FileSystem.readAsStringAsync(localUri, {
+          encoding: FileSystem.EncodingType.Base64,
+          position: offset,
+          length: currentChunkLength,
+        });
+        const chunkBytes = base64ToUint8Array(chunkBase64);
+        const chunkHashBuffer = await Crypto.digest(
+          Crypto.CryptoDigestAlgorithm.SHA256,
+          chunkBytes.buffer as ArrayBuffer
+        );
+        chunkSha256 = bufferToHex(chunkHashBuffer);
+
+        tempChunkFile = `${FileSystem.cacheDirectory}slice_${sessionId}_${chunkIndex}.bin`;
+        await FileSystem.writeAsStringAsync(tempChunkFile, chunkBase64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        chunkFileToUpload = tempChunkFile;
+      }
+
       const chunkStartTime = Date.now();
+      console.log(`[SyncEngine] Uploading chunk ${chunkIndex + 1}/${totalChunks} for ${asset.filename}...`);
 
-      await retryChunkUpload(
-        serverBaseUrl,
-        token,
-        deviceId,
-        osType,
-        sessionId!,
-        chunkIndex,
-        chunkBuffer,
-        chunkSha256
-      );
+      try {
+        await retryChunkUpload(
+          serverBaseUrl,
+          token,
+          deviceId,
+          osType,
+          sessionId!,
+          chunkIndex,
+          chunkFileToUpload,
+          chunkSha256
+        );
+      } finally {
+        if (tempChunkFile) {
+          await FileSystem.deleteAsync(tempChunkFile, { idempotent: true }).catch(() => {});
+        }
+      }
 
       const chunkDurationSec = Math.max(0.01, (Date.now() - chunkStartTime) / 1000);
-      const chunkMB = chunkSlice.byteLength / (1024 * 1024);
+      const chunkMB = currentChunkLength / (1024 * 1024);
       const speedMBps = chunkMB / chunkDurationSec;
 
       await updateLastCompletedChunk(sessionId!, chunkIndex);
       if (onChunkUploaded) {
-        onChunkUploaded(chunkSlice.byteLength, speedMBps);
+        onChunkUploaded(currentChunkLength, speedMBps);
       }
-
-      chunkIndex++;
     }
   } finally {
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignore
+    if (isTemp) {
+      await FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
     }
   }
 
   // Finalize upload session on server
+  console.log(`[SyncEngine] Finalizing upload session ${sessionId}...`);
   const completeRes = await fetch(`${serverBaseUrl}/api/v1/upload/complete/${sessionId}`, {
     method: 'POST',
     headers: {
@@ -422,10 +464,12 @@ export async function uploadAssetInChunks(
   });
 
   if (!completeRes.ok) {
-    throw new Error(`Upload complete failed with HTTP ${completeRes.status}`);
+    const errBody = await completeRes.text().catch(() => '');
+    throw new Error(`Upload complete failed with HTTP ${completeRes.status}: ${errBody}`);
   }
 
   const completeData: UploadCompleteResponse = await completeRes.json();
+  console.log(`[SyncEngine] Successfully uploaded ${asset.filename} -> Server asset ID: ${completeData.server_asset_id}`);
 
   // Mark locally as SYNCED_BOTH
   await markAssetSynced(asset.device_asset_id, completeData.server_asset_id, completeData.thumbhash);
@@ -490,8 +534,11 @@ export async function runFullSync(
           const { hash, sizeBytes } = await computeAssetSha256(asset);
           asset.sha256_hash = hash;
           asset.file_size_bytes = sizeBytes;
-        } catch {
-          // Skip unreadable asset
+        } catch (hashErr: any) {
+          console.error(
+            `[SyncEngine] Could not compute hash for ${asset.filename} (${asset.device_asset_id}):`,
+            hashErr?.message
+          );
         }
       }
       unhashed = await getPendingCandidatesWithoutHash(50);
