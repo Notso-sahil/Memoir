@@ -28,6 +28,7 @@ import { AssetGridTile } from '../components/AssetGridTile';
 import { UpdateBanner } from '../components/UpdateBanner';
 import { getTimelineAssets, setManualOverride } from '../db/ledger_queries';
 import { pickAndImportPhotosFromGallery } from '../services/image_picker_service';
+import { downloadBatchAssetsToGallery } from '../services/media_downloader';
 import {
   getMediaPermissions,
   promptFullGalleryAccess,
@@ -41,7 +42,7 @@ interface TimelineScreenProps {
   token: string;
   deviceId?: string;
   userProfile?: UserProfileResponse | null;
-  onSelectAsset?: (asset: LocalAssetLedgerRow) => void;
+  onSelectAsset?: (asset: LocalAssetLedgerRow, index?: number, assetList?: LocalAssetLedgerRow[]) => void;
   onNavigateSync?: () => void;
   onNavigateProfile?: () => void;
 }
@@ -95,11 +96,14 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isLimitedAccess, setIsLimitedAccess] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadStatus, setDownloadStatus] = useState<string>('');
 
   const windowWidth = Dimensions.get('window').width;
   const tileSize = Math.floor((windowWidth - 4) / 3);
 
   const isSelectionMode = selectedIds.size > 0;
+  const isAllSelected = assets.length > 0 && selectedIds.size === assets.length;
 
   // Check gallery permissions (detects if user chose 'Select photos' instead of 'Allow all')
   const checkPermissions = useCallback(async () => {
@@ -251,7 +255,8 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
       }
       setSelectedIds(next);
     } else if (onSelectAsset) {
-      onSelectAsset(asset);
+      const idx = assets.findIndex((a) => a.device_asset_id === asset.device_asset_id);
+      onSelectAsset(asset, idx >= 0 ? idx : 0, assets);
     }
   };
 
@@ -259,6 +264,43 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     const next = new Set(selectedIds);
     next.add(asset.device_asset_id);
     setSelectedIds(next);
+  };
+
+  const handleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(assets.map((a) => a.device_asset_id)));
+    }
+  };
+
+  const handleBatchDownload = async () => {
+    const targets = assets.filter((a) => selectedIds.has(a.device_asset_id));
+    if (targets.length === 0) return;
+
+    setIsDownloading(true);
+    setDownloadStatus(`Downloading 0 of ${targets.length}...`);
+
+    try {
+      const res = await downloadBatchAssetsToGallery(
+        serverBaseUrl,
+        token,
+        targets,
+        (curr, tot) => {
+          setDownloadStatus(`Downloading ${curr} of ${tot}...`);
+        }
+      );
+      Alert.alert(
+        'Download Complete! 🎉',
+        `Successfully saved ${res.savedCount} media file(s) directly to your device gallery.`
+      );
+      setSelectedIds(new Set());
+    } catch (err: any) {
+      Alert.alert('Download Interrupted', err?.message || 'Could not download selected files.');
+    } finally {
+      setIsDownloading(false);
+      setDownloadStatus('');
+    }
   };
 
   const handleIncludeSelected = async () => {
@@ -320,8 +362,27 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           <TouchableOpacity onPress={handleDeselectAll} style={styles.selectionCancel}>
             <Text style={styles.cancelText}>✕</Text>
           </TouchableOpacity>
+          <TouchableOpacity onPress={handleSelectAll} style={styles.actionPillSelectAll}>
+            <Text style={styles.actionPillSelectAllText}>
+              {isAllSelected ? 'Deselect All' : 'Select All'}
+            </Text>
+          </TouchableOpacity>
           <Text style={styles.selectionCount}>{selectedIds.size} selected</Text>
           <View style={styles.selectionActions}>
+            <TouchableOpacity
+              style={[styles.actionButtonDownload, isDownloading && styles.buttonDisabled]}
+              onPress={handleBatchDownload}
+              disabled={isDownloading}
+            >
+              {isDownloading ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <View style={styles.downloadRow}>
+                  <Text style={styles.downloadIcon}>⬇️</Text>
+                  <Text style={styles.actionButtonText}>Download</Text>
+                </View>
+              )}
+            </TouchableOpacity>
             <TouchableOpacity style={styles.actionButtonInclude} onPress={handleIncludeSelected}>
               <Text style={styles.actionButtonText}>+ Include</Text>
             </TouchableOpacity>
@@ -399,6 +460,16 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           </Text>
         </View>
       )}
+
+      {/* Active Batch Download Progress Banner */}
+      {isDownloading && downloadStatus ? (
+        <View style={styles.downloadProgressBanner}>
+          <ActivityIndicator size="small" color="#4dabf7" style={{ marginRight: 10 }} />
+          <Text style={styles.downloadProgressText} numberOfLines={1}>
+            {downloadStatus}
+          </Text>
+        </View>
+      ) : null}
 
       {/* Grid Content */}
       {isLoading ? (
@@ -572,16 +643,28 @@ const styles = StyleSheet.create({
   },
   selectionCancel: {
     padding: 6,
-    marginRight: 10,
+    marginRight: 6,
   },
   cancelText: {
     color: '#ffffff',
     fontSize: 18,
     fontWeight: 'bold',
   },
+  actionPillSelectAll: {
+    backgroundColor: '#2b303c',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 6,
+    marginRight: 8,
+  },
+  actionPillSelectAllText: {
+    color: '#90caf9',
+    fontSize: 12,
+    fontWeight: '700',
+  },
   selectionCount: {
     color: '#ffffff',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
     flex: 1,
   },
@@ -589,16 +672,46 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  actionButtonInclude: {
-    backgroundColor: '#2b8a3e',
-    paddingHorizontal: 12,
+  actionButtonDownload: {
+    backgroundColor: '#1971c2',
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 6,
-    marginRight: 8,
+    marginRight: 6,
+  },
+  downloadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  downloadIcon: {
+    fontSize: 12,
+    marginRight: 4,
+  },
+  downloadProgressBanner: {
+    backgroundColor: '#0c2d48',
+    borderBottomWidth: 1,
+    borderBottomColor: '#1971c2',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  downloadProgressText: {
+    color: '#a5d8ff',
+    fontSize: 12,
+    fontWeight: '600',
+    flex: 1,
+  },
+  actionButtonInclude: {
+    backgroundColor: '#2b8a3e',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 6,
   },
   actionButtonExclude: {
     backgroundColor: '#495057',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 6,
   },
