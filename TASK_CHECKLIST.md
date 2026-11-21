@@ -706,7 +706,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-16.4): add immediate transfer prompt to picker and direct sync to TimelineScreen header"` + `git tag step-16.4`
 
-- [ ] **Step 16.5: Full-System Verification & v2.1.9 Release Tag**
+- [x] **Step 16.5: Full-System Verification & v2.1.9 Release Tag**
   * **Action:** Full test suite execution (`pytest`, `npx tsc --noEmit`, `ruff check`, `compileall`, PowerShell AST check), clean working tree, tag `v2.1.9`, push to `ssd-backup`.
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.9 — resilient mobile-to-ssd media transfer pipeline"` + `git tag v2.1.9`
