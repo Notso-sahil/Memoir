@@ -744,6 +744,63 @@
   * **Verification Gate:** Storage empty, database clean, all 16 tests passing.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.2.0 — user management suite, pytest isolation, and storage clean slate"` + `git tag v2.2.0`
 
+---
+
+## PHASE 18: Swipeable Full-Screen Media Viewer, Downward-Arrow Download & Select All Multi-Select Suite (v2.3.0)
+
+- [x] **Step 18.1: Universal Gallery Downloader Service (`mobile/src/services/media_downloader.ts`)**
+  * **Files:** `mobile/src/services/media_downloader.ts`
+  * **Action:**
+    1. Implement `downloadSingleAssetToGallery()` using `expo-file-system/legacy` and `expo-media-library/legacy`.
+    2. Implement `downloadBatchAssetsToGallery()` with live sequential progress callbacks (`(completed, total, currentName) => void`).
+    3. Traps permission warnings and handles both SSD URLs and local file caches safely.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-18.1): create universal media_downloader service for mobile"` + `git tag step-18.1`
+
+- [x] **Step 18.2: 60fps Native-Feel Swipeable Media Viewer Carousel (`mobile/src/screens/MediaViewerModal.tsx`)**
+  * **Files:** `mobile/src/screens/MediaViewerModal.tsx`
+  * **Action:**
+    1. Transform modal into a horizontal paging `FlatList` (`pagingEnabled={true}`) allowing users to swipe left and right between adjacent photos and videos just like in native gallery apps.
+    2. Add downward-arrow download button (`⬇️`) in the top navigation bar with download spinner and gallery success alert.
+    3. Add dynamic photo index counter pill (e.g. `5 / 42`) and safe dismiss actions.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-18.2): transform MediaViewerModal into 60fps horizontal paging carousel with downward download button"` + `git tag step-18.2`
+
+- [x] **Step 18.3: Select All, Multi-Select & Downward-Arrow Download in Private Folder (`mobile/src/screens/PrivateFolderScreen.tsx`)**
+  * **Files:** `mobile/src/screens/PrivateFolderScreen.tsx`
+  * **Action:**
+    1. Implement multi-select mode with selection checks, long-press activation, and cancel button.
+    2. Add `Select All` / `Deselect All` toggle button.
+    3. Add downward-arrow batch download (`⬇️ Download`) with progress banner, alongside batch share and batch trash actions.
+    4. Connect swipeable viewer to tap events passing active asset index and asset list.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-18.3): add multi-select, select all, batch download and swipeable viewer to PrivateFolderScreen.tsx"` + `git tag step-18.3`
+
+- [x] **Step 18.4: Select All, Multi-Select & Downward-Arrow Download in Shared Album (`mobile/src/screens/SharedAlbumScreen.tsx`)**
+  * **Files:** `mobile/src/screens/SharedAlbumScreen.tsx`
+  * **Action:**
+    1. Implement multi-select mode with checkmark overlays and long-press toggle.
+    2. Add `Select All` / `Deselect All` toggle button.
+    3. Add downward-arrow batch download (`⬇️ Download`) saving shared family media directly to device gallery.
+    4. Add batch trash action and swipeable viewer integration.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-18.4): add multi-select, select all, and batch download to SharedAlbumScreen.tsx"` + `git tag step-18.4`
+
+- [x] **Step 18.5: Select All, Multi-Select & Batch Download in Timeline & App Orchestration (`mobile/src/screens/TimelineScreen.tsx`, `mobile/App.tsx`)**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`, `mobile/App.tsx`
+  * **Action:**
+    1. Add `Select All` / `Deselect All` and `⬇️ Download` to Timeline multi-select action bar with live progress banner.
+    2. Update `onSelectAsset` signatures across `TimelineScreen`, `SharedAlbumScreen`, and `PrivateFolderScreen` to pass `(asset, index, assetList)`.
+    3. Update `mobile/App.tsx` viewer state (`viewerAssets`, `viewerIndex`, `isViewerOpen`) and wire `MediaViewerModal` horizontal swipe navigation.
+    4. Add auto-token invalidation in `getMyProfile` error handler to clear orphaned sessions on 401/404.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-18.5a): add select all and batch download to TimelineScreen.tsx"` and `git commit -m "feat(step-18.5b): wire swipeable viewer state and auto-logout in App.tsx"`
+
+- [x] **Step 18.6: Full-System Verification & v2.3.0 Release Tag**
+  * **Action:** Full test suite execution (`pytest`, `npx tsc --noEmit`, `ruff check`, `compileall`, PowerShell AST check), clean working tree, tag `v2.3.0`, push to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.3.0 — swipeable gallery pager, downward-arrow download, and select all suite"` + `git tag v2.3.0`
+
 
 
 
