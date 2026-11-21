@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 import app.config
-from app.config import get_settings
 from app.database import run_migrations
 
 
