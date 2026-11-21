@@ -6,15 +6,17 @@
  *
  * Implements:
  * 1. Private photo/video gallery strictly accessible only to the owner
- * 2. Status badges distinguishing strictly private photos vs photos shared with family
- * 3. Quick action to "Share to Shared Album" or "Remove from Shared Album"
- * 4. Permanent delete option (moves to SSD .trash folder) — no "remove from private"
+ * 2. Multi-select mode with "Select All" toggle button
+ * 3. Downward-arrow batch download saving selected media to device gallery
+ * 4. Batch share to shared album and batch trash
+ * 5. Passes full asset list and index to swipeable media viewer
  */
 
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Dimensions,
   Platform,
@@ -29,6 +31,7 @@ import {
   getTimelineAssets,
   updateAssetShareStatus,
 } from '../db/ledger_queries';
+import { downloadBatchAssetsToGallery } from '../services/media_downloader';
 import { shareAsset, unshareItem } from '../services/shared_album_api';
 import { LocalAssetLedgerRow } from '../types/contracts';
 
@@ -37,7 +40,11 @@ interface PrivateFolderScreenProps {
   token: string;
   displayName: string;
   folderName: string;
-  onSelectAsset: (asset: LocalAssetLedgerRow) => void;
+  onSelectAsset: (
+    asset: LocalAssetLedgerRow,
+    index?: number,
+    assetList?: LocalAssetLedgerRow[]
+  ) => void;
   onNavigateProfile?: () => void;
 }
 
@@ -55,10 +62,16 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
 }) => {
   const [assets, setAssets] = useState<LocalAssetLedgerRow[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadStatus, setDownloadStatus] = useState('');
+
+  const isSelectionMode = selectedIds.size > 0;
+  const isAllSelected = assets.length > 0 && selectedIds.size === assets.length;
 
   const loadPrivateAssets = useCallback(async () => {
     try {
-      const rows = await getTimelineAssets(150, 0);
+      const rows = await getTimelineAssets(500, 0);
       setAssets(rows);
     } catch {
       // Non-fatal
@@ -76,71 +89,100 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
     loadPrivateAssets();
   };
 
-  const handleShareToggle = (asset: LocalAssetLedgerRow) => {
-    if (!asset.server_asset_id) {
-      Alert.alert('Not Synced', 'This memory must be synced to your SSD vault before it can be shared with family.');
-      return;
-    }
-
-    if (asset.is_shared === 1) {
-      // Already shared: confirm unsharing
-      Alert.alert(
-        'Remove from Shared Album',
-        'Remove this memory from the shared family album?\n\nIt will still remain safe in your private folder.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Remove from Shared',
-            style: 'destructive',
-            onPress: async () => {
-              try {
-                if (asset.shared_album_item_id) {
-                  await unshareItem(serverBaseUrl, token, asset.shared_album_item_id);
-                }
-                await updateAssetShareStatus(asset.device_asset_id, false, null);
-                loadPrivateAssets();
-                Alert.alert('Unshared', 'Memory has been removed from the shared album.');
-              } catch (err: any) {
-                Alert.alert('Error', err.message || 'Failed to unshare asset');
-              }
-            },
-          },
-        ]
-      );
+  // Selection handlers
+  const handleTilePress = (item: LocalAssetLedgerRow, index: number) => {
+    if (isSelectionMode) {
+      const next = new Set(selectedIds);
+      if (next.has(item.device_asset_id)) {
+        next.delete(item.device_asset_id);
+      } else {
+        next.add(item.device_asset_id);
+      }
+      setSelectedIds(next);
     } else {
-      // Share to shared album
-      Alert.alert(
-        'Share with Family',
-        `Share this photo to the Family Shared Album?\n\nAll family members will be able to view it under "${displayName}". The file remains stored in your private folder on the SSD.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Share to Album',
-            onPress: async () => {
-              try {
-                const res = await shareAsset(serverBaseUrl, token, asset.server_asset_id!);
-                await updateAssetShareStatus(asset.device_asset_id, true, res.shared_item_id);
-                loadPrivateAssets();
-                Alert.alert('Shared', 'Photo is now visible to all family members in the Shared Album!');
-              } catch (err: any) {
-                Alert.alert('Error', err.message || 'Failed to share asset');
-              }
-            },
-          },
-        ]
-      );
+      onSelectAsset(item, index, assets);
     }
   };
 
-  const handlePermanentDelete = (asset: LocalAssetLedgerRow) => {
-    if (!asset.server_asset_id) {
-      Alert.alert('Notice', 'This photo is only stored locally on your device.');
+  const handleTileLongPress = (item: LocalAssetLedgerRow) => {
+    const next = new Set(selectedIds);
+    next.add(item.device_asset_id);
+    setSelectedIds(next);
+  };
+
+  const handleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(assets.map((a) => a.device_asset_id)));
+    }
+  };
+
+  const handleCancelSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  // Batch Downward-Arrow Download to Phone Gallery
+  const handleBatchDownload = async () => {
+    const targets = assets.filter((a) => selectedIds.has(a.device_asset_id));
+    if (targets.length === 0) return;
+
+    setIsDownloading(true);
+    setDownloadStatus(`Downloading 0 of ${targets.length}...`);
+
+    try {
+      const res = await downloadBatchAssetsToGallery(
+        serverBaseUrl,
+        token,
+        targets,
+        (curr, tot) => {
+          setDownloadStatus(`Downloading ${curr} of ${tot}...`);
+        }
+      );
+      Alert.alert(
+        'Download Complete! 🎉',
+        `Successfully saved ${res.savedCount} media file(s) directly to your device gallery.`
+      );
+      setSelectedIds(new Set());
+    } catch (err: any) {
+      Alert.alert('Download Interrupted', err?.message || 'Could not download selected files.');
+    } finally {
+      setIsDownloading(false);
+      setDownloadStatus('');
+    }
+  };
+
+  // Batch Share Selected Photos to Family Shared Album
+  const handleBatchShare = async () => {
+    const targets = assets.filter((a) => selectedIds.has(a.device_asset_id));
+    const eligible = targets.filter((a) => a.server_asset_id && a.is_shared !== 1);
+
+    if (eligible.length === 0) {
+      Alert.alert('Notice', 'Selected items are either already shared or not yet on SSD vault.');
       return;
     }
 
+    try {
+      for (const asset of eligible) {
+        const res = await shareAsset(serverBaseUrl, token, asset.server_asset_id!);
+        await updateAssetShareStatus(asset.device_asset_id, true, res.shared_item_id);
+      }
+      await loadPrivateAssets();
+      setSelectedIds(new Set());
+      Alert.alert('Shared! 👥', `Shared ${eligible.length} photo(s) to the Family Shared Album.`);
+    } catch (err: any) {
+      Alert.alert('Share Failed', err.message || 'Could not share selected photos.');
+    }
+  };
+
+  // Batch Trash Selected Photos to SSD .trash
+  const handleBatchTrash = () => {
+    const targets = assets.filter((a) => selectedIds.has(a.device_asset_id));
+    if (targets.length === 0) return;
+
     Alert.alert(
-      'Permanent Deletion',
-      'Move this memory to the external SSD .trash folder?\n\nNote: You cannot just "remove" photos from your private folder — they can only be deleted. It will be retained in SSD .trash for 30 days.',
+      'Move to SSD Trash',
+      `Move ${targets.length} selected item(s) to the external SSD .trash folder?\n\nThey will be retained for 30 days before permanent deletion.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -148,17 +190,22 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
           style: 'destructive',
           onPress: async () => {
             try {
-              await fetch(
-                `${serverBaseUrl}/api/v1/media/${asset.server_asset_id}/trash?confirm_permanent_intent=true`,
-                {
-                  method: 'POST',
-                  headers: { Authorization: `Bearer ${token}` },
+              for (const asset of targets) {
+                if (asset.server_asset_id) {
+                  await fetch(
+                    `${serverBaseUrl}/api/v1/media/${asset.server_asset_id}/trash?confirm_permanent_intent=true`,
+                    {
+                      method: 'POST',
+                      headers: { Authorization: `Bearer ${token}` },
+                    }
+                  );
                 }
-              );
-              loadPrivateAssets();
-              Alert.alert('Deleted', 'Memory moved to SSD .trash folder.');
+              }
+              await loadPrivateAssets();
+              setSelectedIds(new Set());
+              Alert.alert('Deleted', `Moved ${targets.length} item(s) to SSD .trash.`);
             } catch (err: any) {
-              Alert.alert('Error', err.message || 'Failed to delete asset');
+              Alert.alert('Trash Failed', err.message || 'Could not trash selected items.');
             }
           },
         },
@@ -166,26 +213,8 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
     );
   };
 
-  const handleTileLongPress = (asset: LocalAssetLedgerRow) => {
-    Alert.alert(
-      asset.filename,
-      `Location: storage/${folderName}/\nStatus: ${asset.is_shared === 1 ? '👥 Shared in Family Album' : '🔒 Private'}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: asset.is_shared === 1 ? 'Remove from Shared Album' : 'Share to Shared Album',
-          onPress: () => handleShareToggle(asset),
-        },
-        {
-          text: 'Delete from SSD (Trash)',
-          style: 'destructive',
-          onPress: () => handlePermanentDelete(asset),
-        },
-      ]
-    );
-  };
-
-  const renderItem = ({ item }: { item: LocalAssetLedgerRow }) => {
+  const renderItem = ({ item, index }: { item: LocalAssetLedgerRow; index: number }) => {
+    const isSelected = selectedIds.has(item.device_asset_id);
     const mediaUri =
       item.local_uri ||
       (item.server_asset_id && serverBaseUrl
@@ -194,8 +223,8 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
 
     return (
       <TouchableOpacity
-        style={styles.tile}
-        onPress={() => onSelectAsset(item)}
+        style={[styles.tile, isSelected && styles.tileSelected]}
+        onPress={() => handleTilePress(item, index)}
         onLongPress={() => handleTileLongPress(item)}
         activeOpacity={0.8}
       >
@@ -214,14 +243,17 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
           <View style={styles.tilePlaceholder} />
         )}
 
-        {/* Share Status Badge */}
-        {item.is_shared === 1 ? (
+        {/* Selection Indicator Checkmark */}
+        {isSelectionMode && (
+          <View style={[styles.selectIndicator, isSelected && styles.selectIndicatorActive]}>
+            {isSelected && <Text style={styles.checkmarkText}>✓</Text>}
+          </View>
+        )}
+
+        {/* Share Status Badge (hidden in selection mode for clean look) */}
+        {!isSelectionMode && item.is_shared === 1 && (
           <View style={[styles.statusBadge, styles.sharedBadge]}>
             <Text style={styles.statusText}>👥 Shared</Text>
-          </View>
-        ) : (
-          <View style={[styles.statusBadge, styles.privateBadge]}>
-            <Text style={styles.statusText}>🔒 Private</Text>
           </View>
         )}
 
@@ -237,27 +269,80 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle}>{displayName || 'My'} Private Vault</Text>
-          <Text style={styles.headerSubtitle}>
-            📁 storage/{folderName || 'private'}/ • Only you can see these memories
-          </Text>
-        </View>
-        {onNavigateProfile && (
-          <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
-            <Text style={styles.profileButtonIcon}>👤</Text>
+      {/* Top Action Bar (Normal Header or Multi-Select Bar) */}
+      {isSelectionMode ? (
+        <View style={styles.selectionBar}>
+          <TouchableOpacity onPress={handleCancelSelection} style={styles.cancelButton}>
+            <Text style={styles.cancelButtonText}>✕</Text>
           </TouchableOpacity>
-        )}
-      </View>
+          <Text style={styles.selectionCount}>{selectedIds.size} selected</Text>
 
-      {/* Info Pill */}
-      <View style={styles.infoBanner}>
-        <Text style={styles.infoBannerText}>
-          💡 Photos here are stored on your SSD. Long press any photo to share it with family or delete it.
-        </Text>
-      </View>
+          <View style={styles.selectionActions}>
+            {/* Select All Toggle Button */}
+            <TouchableOpacity onPress={handleSelectAll} style={styles.actionPillSelectAll}>
+              <Text style={styles.actionPillText}>
+                {isAllSelected ? 'Deselect All' : 'Select All'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Downward Arrow Batch Download */}
+            <TouchableOpacity
+              onPress={handleBatchDownload}
+              style={[styles.actionPill, styles.downloadPill]}
+              disabled={isDownloading}
+            >
+              {isDownloading ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <View style={styles.downloadRow}>
+                  <Text style={styles.downloadIcon}>⬇️</Text>
+                  <Text style={styles.actionPillText}>Download</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            {/* Batch Share */}
+            <TouchableOpacity onPress={handleBatchShare} style={styles.actionPill}>
+              <Text style={styles.actionPillText}>👥 Share</Text>
+            </TouchableOpacity>
+
+            {/* Batch Trash */}
+            <TouchableOpacity onPress={handleBatchTrash} style={[styles.actionPill, styles.trashPill]}>
+              <Text style={styles.trashPillText}>🗑️</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <Text style={styles.headerTitle}>{displayName || 'My'} Private Vault</Text>
+            <Text style={styles.headerSubtitle}>
+              📁 storage/{folderName || 'private'}/ • Only you can see these memories
+            </Text>
+          </View>
+          {onNavigateProfile && (
+            <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
+              <Text style={styles.profileButtonIcon}>👤</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* Download Progress Banner */}
+      {isDownloading && downloadStatus ? (
+        <View style={styles.downloadBanner}>
+          <ActivityIndicator size="small" color="#4dabf7" style={{ marginRight: 8 }} />
+          <Text style={styles.downloadBannerText}>{downloadStatus}</Text>
+        </View>
+      ) : (
+        !isSelectionMode && (
+          <View style={styles.infoBanner}>
+            <Text style={styles.infoBannerText}>
+              💡 Long-press any photo to multi-select, select all, download, or share with family.
+            </Text>
+          </View>
+        )
+      )}
 
       {/* Grid */}
       {assets.length === 0 ? (
@@ -326,6 +411,87 @@ const styles = StyleSheet.create({
   profileButtonIcon: {
     fontSize: 16,
   },
+  selectionBar: {
+    height: 56,
+    backgroundColor: '#141d2b',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e3a5f',
+  },
+  cancelButton: {
+    padding: 6,
+    marginRight: 8,
+  },
+  cancelButtonText: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  selectionCount: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+    flex: 1,
+  },
+  selectionActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  actionPillSelectAll: {
+    backgroundColor: '#2b3a4a',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 6,
+  },
+  actionPill: {
+    backgroundColor: '#1e293b',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 6,
+  },
+  actionPillText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  downloadPill: {
+    backgroundColor: '#1971c2',
+  },
+  downloadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  downloadIcon: {
+    fontSize: 12,
+    marginRight: 3,
+  },
+  trashPill: {
+    backgroundColor: '#7f1d1d',
+    marginRight: 0,
+  },
+  trashPillText: {
+    color: '#fca5a5',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  downloadBanner: {
+    backgroundColor: '#0c2d48',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#1971c2',
+  },
+  downloadBannerText: {
+    color: '#a5d8ff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   infoBanner: {
     marginHorizontal: 16,
     marginBottom: 8,
@@ -350,6 +516,33 @@ const styles = StyleSheet.create({
     padding: 1,
     position: 'relative',
   },
+  tileSelected: {
+    opacity: 0.85,
+    borderWidth: 2,
+    borderColor: '#3b82f6',
+  },
+  selectIndicator: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  selectIndicatorActive: {
+    backgroundColor: '#3b82f6',
+    borderColor: '#3b82f6',
+  },
+  checkmarkText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
   tileImage: {
     width: '100%',
     height: '100%',
@@ -370,9 +563,6 @@ const styles = StyleSheet.create({
   },
   sharedBadge: {
     backgroundColor: 'rgba(59, 130, 246, 0.85)',
-  },
-  privateBadge: {
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
   },
   statusText: {
     color: '#ffffff',
