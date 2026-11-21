@@ -215,8 +215,11 @@ export async function runIncrementalMediaScan(onProgress?: ScanProgressCallback)
         const mediaType: MediaType =
           asset.mediaType === MediaLibrary.MediaType.video ? 'VIDEO' : 'PHOTO';
 
-        // Determine initial sync state
-        let syncState: SyncState = 'PENDING_SYNC';
+        // Determine initial sync state:
+        // By default, Memoir uses Selective Album Transfer — new assets stay EXCLUDED_LOCAL
+        // until the user explicitly taps 'Transfer to SSD' on that album in AlbumsRuleScreen,
+        // or overrides via FORCE_INCLUDE.
+        let syncState: SyncState = 'EXCLUDED_LOCAL';
 
         if (existing) {
           // CRITICAL INVARIANT: NEVER mutate or reset SYNCED_BOTH or ARCHIVED_SERVER_ONLY
@@ -227,18 +230,12 @@ export async function runIncrementalMediaScan(onProgress?: ScanProgressCallback)
           } else if (existing.manual_override === 'FORCE_EXCLUDE') {
             syncState = 'EXCLUDED_LOCAL';
           } else {
-            // Check album inclusion (default unmapped camera roll to included)
-            const isAlbumIncluded = asset.albumId && albumInclusionMap.has(asset.albumId)
-              ? albumInclusionMap.get(asset.albumId)!
-              : true;
-            syncState = isAlbumIncluded ? 'PENDING_SYNC' : 'EXCLUDED_LOCAL';
+            // Keep existing state (e.g. if already queued as PENDING_SYNC by album transfer)
+            syncState = existing.sync_state;
           }
         } else {
-          // Brand new asset: evaluate parent album rule (default unmapped camera roll to included)
-          const isAlbumIncluded = asset.albumId && albumInclusionMap.has(asset.albumId)
-            ? albumInclusionMap.get(asset.albumId)!
-            : true;
-          syncState = isAlbumIncluded ? 'PENDING_SYNC' : 'EXCLUDED_LOCAL';
+          // Brand new asset: defaults to EXCLUDED_LOCAL (album-only transfer requirement)
+          syncState = 'EXCLUDED_LOCAL';
         }
 
         const ledgerEntry: LocalAssetLedgerRow = {

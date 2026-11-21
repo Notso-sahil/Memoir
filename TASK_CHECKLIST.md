@@ -655,7 +655,7 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
   * **Git Checkpoint:** `git commit -m "feat(step-15.5): add trash option to shared album long-press for all viewers"` + `git tag step-15.5`
 
-- [ ] **Step 15.6: Mobile Scanner Defaults New Assets to `EXCLUDED_LOCAL`**
+- [x] **Step 15.6: Mobile Scanner Defaults New Assets to `EXCLUDED_LOCAL`**
   * **Files:** `mobile/src/services/scanner.ts`
   * **Action:** Change scanner logic so new assets default to `EXCLUDED_LOCAL` instead of automatically queuing `PENDING_SYNC`.
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
