@@ -2,8 +2,12 @@
  * Family Shared Album Screen for Memoir Mobile.
  *
  * Displays memories contributed by all family members.
- * Supports filtering by family member folder, instant full-resolution preview,
- * and owner-initiated unshare (which preserves the photo in private folder).
+ * Supports:
+ * 1. Filtering by family member folder
+ * 2. Multi-select mode with "Select All" toggle button
+ * 3. Downward-arrow batch download saving selected shared media to device gallery
+ * 4. 30-day trash option
+ * 5. Passes full shared asset list and index to swipeable media viewer
  */
 
 import { FlashList } from '@shopify/flash-list';
@@ -16,12 +20,12 @@ import {
   Platform,
   RefreshControl,
   SafeAreaView,
-  StatusBar as RNStatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { downloadBatchAssetsToGallery } from '../services/media_downloader';
 import { fetchSharedAlbum, trashSharedItem, unshareItem } from '../services/shared_album_api';
 import { LocalAssetLedgerRow, SharedAlbumItem } from '../types/contracts';
 
@@ -29,7 +33,11 @@ interface SharedAlbumScreenProps {
   serverBaseUrl: string;
   token: string;
   currentUserId: string;
-  onSelectAsset: (asset: LocalAssetLedgerRow) => void;
+  onSelectAsset: (
+    asset: LocalAssetLedgerRow,
+    index?: number,
+    assetList?: LocalAssetLedgerRow[]
+  ) => void;
   onNavigateProfile?: () => void;
 }
 
@@ -49,6 +57,9 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadStatus, setDownloadStatus] = useState('');
 
   const loadSharedMemories = useCallback(async () => {
     if (!serverBaseUrl || !token) {
@@ -59,7 +70,7 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
 
     try {
       setErrorMessage(null);
-      const res = await fetchSharedAlbum(serverBaseUrl, token, null, 100);
+      const res = await fetchSharedAlbum(serverBaseUrl, token, null, 150);
       setItems(res.items);
     } catch (err: any) {
       setErrorMessage(err.message || 'Could not load shared album');
@@ -97,9 +108,9 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
     );
   }, [items, selectedFolder]);
 
-  const handleTilePress = (item: SharedAlbumItem) => {
-    // Construct local ledger equivalent row for MediaViewerModal
-    const mockRow: LocalAssetLedgerRow = {
+  // Convert filtered items to LocalAssetLedgerRow format for MediaViewerModal
+  const mockRows: LocalAssetLedgerRow[] = useMemo(() => {
+    return filteredItems.map((item) => ({
       device_asset_id: item.asset_id,
       sha256_hash: null,
       quick_signature: `shared_${item.shared_item_id}`,
@@ -113,18 +124,89 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
       manual_override: 'NONE',
       server_asset_id: item.asset_id,
       thumbhash: item.thumbhash,
-      local_uri: null, // Stream original from SSD
+      local_uri: null,
       is_shared: 1,
       shared_album_item_id: item.shared_item_id,
       updated_at: Date.now(),
-    };
-    onSelectAsset(mockRow);
+    }));
+  }, [filteredItems]);
+
+  const isSelectionMode = selectedIds.size > 0;
+  const isAllSelected =
+    filteredItems.length > 0 && selectedIds.size === filteredItems.length;
+
+  const handleTilePress = (item: SharedAlbumItem, index: number) => {
+    if (isSelectionMode) {
+      const next = new Set(selectedIds);
+      if (next.has(item.shared_item_id)) {
+        next.delete(item.shared_item_id);
+      } else {
+        next.add(item.shared_item_id);
+      }
+      setSelectedIds(next);
+    } else {
+      onSelectAsset(mockRows[index], index, mockRows);
+    }
   };
 
-  const handleTrash = (item: SharedAlbumItem) => {
+  const handleTileLongPress = (item: SharedAlbumItem) => {
+    const next = new Set(selectedIds);
+    next.add(item.shared_item_id);
+    setSelectedIds(next);
+  };
+
+  const handleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredItems.map((i) => i.shared_item_id)));
+    }
+  };
+
+  const handleCancelSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  // Batch Downward-Arrow Download to Phone Gallery
+  const handleBatchDownload = async () => {
+    const targetRows = mockRows.filter((row) =>
+      selectedIds.has(row.shared_album_item_id || '')
+    );
+    if (targetRows.length === 0) return;
+
+    setIsDownloading(true);
+    setDownloadStatus(`Downloading 0 of ${targetRows.length}...`);
+
+    try {
+      const res = await downloadBatchAssetsToGallery(
+        serverBaseUrl,
+        token,
+        targetRows,
+        (curr, tot) => {
+          setDownloadStatus(`Downloading ${curr} of ${tot}...`);
+        }
+      );
+      Alert.alert(
+        'Download Complete! 🎉',
+        `Successfully saved ${res.savedCount} media file(s) directly to your device gallery.`
+      );
+      setSelectedIds(new Set());
+    } catch (err: any) {
+      Alert.alert('Download Interrupted', err?.message || 'Could not download selected files.');
+    } finally {
+      setIsDownloading(false);
+      setDownloadStatus('');
+    }
+  };
+
+  // Batch Trash Selected Shared Items
+  const handleBatchTrash = () => {
+    const targetItems = items.filter((i) => selectedIds.has(i.shared_item_id));
+    if (targetItems.length === 0) return;
+
     Alert.alert(
       'Move to Vault Trash?',
-      'This media will be removed from the shared album and moved to the vault trash folder. It will be permanently deleted after 30 days.',
+      `Move ${targetItems.length} selected shared media to the vault trash folder?\n\nThey will be permanently deleted after 30 days.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -132,11 +214,16 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           style: 'destructive',
           onPress: async () => {
             try {
-              await trashSharedItem(serverBaseUrl, token, item.shared_item_id);
-              setItems((prev) => prev.filter((i) => i.shared_item_id !== item.shared_item_id));
-              Alert.alert('Moved to Trash', 'Photo moved to vault trash. Recoverable for 30 days.');
+              for (const item of targetItems) {
+                await trashSharedItem(serverBaseUrl, token, item.shared_item_id);
+              }
+              setItems((prev) =>
+                prev.filter((i) => !selectedIds.has(i.shared_item_id))
+              );
+              setSelectedIds(new Set());
+              Alert.alert('Moved to Trash', `Moved ${targetItems.length} media item(s) to vault trash.`);
             } catch (err: any) {
-              Alert.alert('Trash Failed', err.message || 'Could not move media to trash.');
+              Alert.alert('Trash Failed', err.message || 'Could not trash selected media.');
             }
           },
         },
@@ -144,58 +231,14 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
     );
   };
 
-  const handleTileLongPress = (item: SharedAlbumItem) => {
-    const isOwner = item.shared_by_user_id === currentUserId;
-
-    if (isOwner) {
-      Alert.alert(
-        'Shared Memory Options',
-        `Shared by you\nDate: ${new Date(item.captured_at).toLocaleDateString()}`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Remove from Shared (Keep Private)',
-            onPress: async () => {
-              try {
-                await unshareItem(serverBaseUrl, token, item.shared_item_id);
-                setItems((prev) => prev.filter((i) => i.shared_item_id !== item.shared_item_id));
-                Alert.alert('Removed', 'Photo has been removed from the shared album.');
-              } catch (err: any) {
-                Alert.alert('Error', err.message || 'Failed to remove from shared album');
-              }
-            },
-          },
-          {
-            text: 'Move to Trash (30 Days)',
-            style: 'destructive',
-            onPress: () => handleTrash(item),
-          },
-        ]
-      );
-    } else {
-      Alert.alert(
-        'Shared Memory Options',
-        `Contributed by: ${item.shared_by_display_name}\nFolder: ${item.shared_by_folder_name}\nDate: ${new Date(
-          item.captured_at
-        ).toLocaleDateString()}`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Move to Trash (30 Days)',
-            style: 'destructive',
-            onPress: () => handleTrash(item),
-          },
-        ]
-      );
-    }
-  };
-
-  const renderItem = ({ item }: { item: SharedAlbumItem }) => {
+  const renderItem = ({ item, index }: { item: SharedAlbumItem; index: number }) => {
+    const isSelected = selectedIds.has(item.shared_item_id);
     const thumbUrl = `${serverBaseUrl}/api/v1/media/thumb/${item.asset_id}`;
+
     return (
       <TouchableOpacity
-        style={styles.tile}
-        onPress={() => handleTilePress(item)}
+        style={[styles.tile, isSelected && styles.tileSelected]}
+        onPress={() => handleTilePress(item, index)}
         onLongPress={() => handleTileLongPress(item)}
         activeOpacity={0.8}
       >
@@ -210,12 +253,21 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           transition={150}
         />
 
+        {/* Selection Indicator Checkmark */}
+        {isSelectionMode && (
+          <View style={[styles.selectIndicator, isSelected && styles.selectIndicatorActive]}>
+            {isSelected && <Text style={styles.checkmarkText}>✓</Text>}
+          </View>
+        )}
+
         {/* Sharer Name Pill */}
-        <View style={styles.sharerBadge}>
-          <Text style={styles.sharerText} numberOfLines={1}>
-            {item.shared_by_display_name || item.shared_by_folder_name}
-          </Text>
-        </View>
+        {!isSelectionMode && (
+          <View style={styles.sharerBadge}>
+            <Text style={styles.sharerText} numberOfLines={1}>
+              {item.shared_by_display_name || item.shared_by_folder_name}
+            </Text>
+          </View>
+        )}
 
         {/* Video Duration Badge */}
         {item.media_type === 'VIDEO' && (
@@ -229,23 +281,70 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle}>Family Shared Album</Text>
-          <Text style={styles.headerSubtitle}>
-            Memories visible to everyone • Stored in owner's private vault
-          </Text>
-        </View>
-        {onNavigateProfile && (
-          <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
-            <Text style={styles.profileButtonIcon}>👤</Text>
+      {/* Top Action Bar (Normal Header or Multi-Select Bar) */}
+      {isSelectionMode ? (
+        <View style={styles.selectionBar}>
+          <TouchableOpacity onPress={handleCancelSelection} style={styles.cancelButton}>
+            <Text style={styles.cancelButtonText}>✕</Text>
           </TouchableOpacity>
-        )}
-      </View>
+          <Text style={styles.selectionCount}>{selectedIds.size} selected</Text>
+
+          <View style={styles.selectionActions}>
+            {/* Select All Toggle Button */}
+            <TouchableOpacity onPress={handleSelectAll} style={styles.actionPillSelectAll}>
+              <Text style={styles.actionPillText}>
+                {isAllSelected ? 'Deselect All' : 'Select All'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Downward Arrow Batch Download */}
+            <TouchableOpacity
+              onPress={handleBatchDownload}
+              style={[styles.actionPill, styles.downloadPill]}
+              disabled={isDownloading}
+            >
+              {isDownloading ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <View style={styles.downloadRow}>
+                  <Text style={styles.downloadIcon}>⬇️</Text>
+                  <Text style={styles.actionPillText}>Download</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            {/* Batch Trash */}
+            <TouchableOpacity onPress={handleBatchTrash} style={[styles.actionPill, styles.trashPill]}>
+              <Text style={styles.trashPillText}>🗑️</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <Text style={styles.headerTitle}>Family Shared Album</Text>
+            <Text style={styles.headerSubtitle}>
+              Memories visible to everyone • Stored in owner's private vault
+            </Text>
+          </View>
+          {onNavigateProfile && (
+            <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
+              <Text style={styles.profileButtonIcon}>👤</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* Download Progress Banner */}
+      {isDownloading && downloadStatus && (
+        <View style={styles.downloadBanner}>
+          <ActivityIndicator size="small" color="#4dabf7" style={{ marginRight: 8 }} />
+          <Text style={styles.downloadBannerText}>{downloadStatus}</Text>
+        </View>
+      )}
 
       {/* Contributor Folder Filter Bar */}
-      {availableFolders.length > 1 && (
+      {!isSelectionMode && availableFolders.length > 1 && (
         <View style={styles.filterBar}>
           {availableFolders.map((folder) => {
             const isSelected = selectedFolder === folder;
@@ -306,7 +405,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0a0a0c',
-    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 28) : 0,
   },
   header: {
     flexDirection: 'row',
@@ -344,17 +442,99 @@ const styles = StyleSheet.create({
   profileButtonIcon: {
     fontSize: 16,
   },
+  selectionBar: {
+    height: 56,
+    backgroundColor: '#141d2b',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e3a5f',
+  },
+  cancelButton: {
+    padding: 6,
+    marginRight: 8,
+  },
+  cancelButtonText: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  selectionCount: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+    flex: 1,
+  },
+  selectionActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  actionPillSelectAll: {
+    backgroundColor: '#2b3a4a',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 6,
+  },
+  actionPill: {
+    backgroundColor: '#1e293b',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 6,
+  },
+  actionPillText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  downloadPill: {
+    backgroundColor: '#1971c2',
+  },
+  downloadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  downloadIcon: {
+    fontSize: 12,
+    marginRight: 3,
+  },
+  trashPill: {
+    backgroundColor: '#7f1d1d',
+    marginRight: 0,
+  },
+  trashPillText: {
+    color: '#fca5a5',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  downloadBanner: {
+    backgroundColor: '#0c2d48',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#1971c2',
+  },
+  downloadBannerText: {
+    color: '#a5d8ff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   filterBar: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     gap: 8,
+    flexWrap: 'wrap',
   },
   filterChip: {
     backgroundColor: '#16161e',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#2b2b3d',
   },
@@ -363,12 +543,13 @@ const styles = StyleSheet.create({
     borderColor: '#3b82f6',
   },
   filterChipText: {
-    color: '#a0a0b8',
+    color: '#8b8b9e',
     fontSize: 12,
     fontWeight: '600',
   },
   filterChipTextActive: {
     color: '#ffffff',
+    fontWeight: '700',
   },
   listContent: {
     paddingBottom: 24,
@@ -379,6 +560,33 @@ const styles = StyleSheet.create({
     padding: 1,
     position: 'relative',
   },
+  tileSelected: {
+    opacity: 0.85,
+    borderWidth: 2,
+    borderColor: '#3b82f6',
+  },
+  selectIndicator: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  selectIndicatorActive: {
+    backgroundColor: '#3b82f6',
+    borderColor: '#3b82f6',
+  },
+  checkmarkText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
   tileImage: {
     width: '100%',
     height: '100%',
@@ -388,16 +596,16 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 6,
     left: 6,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    right: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
-    maxWidth: TILE_SIZE - 12,
+    borderRadius: 4,
   },
   sharerText: {
     color: '#ffffff',
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   videoBadge: {
     position: 'absolute',
@@ -420,18 +628,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   loadingText: {
-    color: '#a0a0b8',
-    marginTop: 12,
+    color: '#8b8b9e',
     fontSize: 14,
+    marginTop: 12,
   },
   errorIcon: {
     fontSize: 40,
     marginBottom: 8,
   },
   errorText: {
-    color: '#f87171',
-    textAlign: 'center',
+    color: '#fa5252',
     fontSize: 14,
+    textAlign: 'center',
     marginBottom: 16,
   },
   retryButton: {
@@ -443,6 +651,7 @@ const styles = StyleSheet.create({
   retryButtonText: {
     color: '#ffffff',
     fontWeight: '700',
+    fontSize: 14,
   },
   emptyIcon: {
     fontSize: 48,
