@@ -621,6 +621,63 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.7 — status bar safe-insets and system photo picker integration"` + `git tag v2.1.7`
 
+---
+
+## PHASE 15: Shared Album Trash (30-Day Auto-Purge) & Album-Only SSD Transfer (v2.1.8)
+
+- [x] **Step 15.1: Backend Schema Migration V3 (Add `trash_expires_at`)**
+  * **Files:** `backend/app/database.py`
+  * **Action:** Add `MIGRATION_V3_SQL` adding `trash_expires_at TEXT` to `media_assets`, index `idx_media_trash_expires`, bump `TARGET_SCHEMA_VERSION = 3`, and implement migration block.
+  * **Verification Gate:** `python -m py_compile backend/app/database.py` and `pytest backend/tests/ -v`.
+  * **Git Checkpoint:** `git commit -m "feat(step-15.1): schema migration v3 — add trash_expires_at to media_assets"` + `git tag step-15.1`
+
+- [ ] **Step 15.2: Backend 30-Day Trash Auto-Purge Background Task**
+  * **Files:** `backend/app/main.py`
+  * **Action:** Implement `_daily_trash_purge_loop()` in `main.py` sleeping 24h, permanently removing expired trashed media files from SSD and deleting SQLite records, started in `lifespan()`.
+  * **Verification Gate:** `python -m py_compile backend/app/main.py` and `pytest backend/tests/ -v`.
+  * **Git Checkpoint:** `git commit -m "feat(step-15.2): add 30-day trash auto-purge background task in main.py"` + `git tag step-15.2`
+
+- [ ] **Step 15.3: Backend Shared Album Trash Endpoint & Media Restore Route**
+  * **Files:** `backend/app/schemas.py`, `backend/app/routers/shared_album.py`, `backend/app/routers/media.py`
+  * **Action:** Add `DELETE /api/v1/shared-album/{shared_item_id}/trash` allowing any viewer to move shared media to `.trash/` with 30-day expiry, and `POST /api/v1/media/{asset_id}/restore` to restore items. Add tests in `backend/tests/test_shared_album.py`.
+  * **Verification Gate:** `pytest backend/tests/ -v` passes with all tests including new trash & restore tests.
+  * **Git Checkpoint:** `git commit -m "feat(step-15.3): add shared album trash endpoint and media restore route"` + `git tag step-15.3`
+
+- [ ] **Step 15.4: Mobile Shared Album Trash API Service Call**
+  * **Files:** `mobile/src/services/shared_album_api.ts`, `mobile/src/types/contracts.ts`
+  * **Action:** Add `trashSharedItem()` function calling `DELETE /api/v1/shared-album/{id}/trash` with proper auth headers and contracts.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-15.4): add trashSharedItem API call in shared_album_api.ts"` + `git tag step-15.4`
+
+- [ ] **Step 15.5: Mobile SharedAlbumScreen Long-Press Trash UI**
+  * **Files:** `mobile/src/screens/SharedAlbumScreen.tsx`
+  * **Action:** Extend long-press menu on shared photo tiles so any viewer can move shared photos to trash with 30-day notice, while preserving owner-unshare.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-15.5): add trash option to shared album long-press for all viewers"` + `git tag step-15.5`
+
+- [ ] **Step 15.6: Mobile Scanner Defaults New Assets to `EXCLUDED_LOCAL`**
+  * **Files:** `mobile/src/services/scanner.ts`
+  * **Action:** Change scanner logic so new assets default to `EXCLUDED_LOCAL` instead of automatically queuing `PENDING_SYNC`.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-15.6): scanner defaults new assets to EXCLUDED_LOCAL (album-only transfer)"` + `git tag step-15.6`
+
+- [ ] **Step 15.7: Mobile Client DB Migration & Album Transfer Ledger Queries**
+  * **Files:** `mobile/src/db/client_db.ts`, `mobile/src/db/ledger_queries.ts`, `mobile/src/types/contracts.ts`
+  * **Action:** Add `transfer_queued` to `album_sync_rules` in client SQLite schema; implement `markAlbumAssetsForTransfer()` and `setAlbumTransferQueued()`.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-15.7): add transfer_queued column and markAlbumAssetsForTransfer query"` + `git tag step-15.7`
+
+- [ ] **Step 15.8: Mobile AlbumsRuleScreen Redesign — Transfer to SSD Action**
+  * **Files:** `mobile/src/screens/AlbumsRuleScreen.tsx`
+  * **Action:** Redesign album rows to replace auto-sync switches with explicit "Transfer to SSD" buttons and "Queued ✓" badges.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-15.8): redesign AlbumsRuleScreen with explicit Transfer to SSD button"` + `git tag step-15.8`
+
+- [ ] **Step 15.9: Full-System Verification & v2.1.8 Release Tag**
+  * **Action:** Full test suite execution (`pytest`, `npx tsc --noEmit`, `ruff check`, `compileall`, PowerShell AST check), clean working tree, tag `v2.1.8`, push to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.8 — shared album trash with 30-day purge and album-only SSD transfer"` + `git tag v2.1.8`
+
 
 
 

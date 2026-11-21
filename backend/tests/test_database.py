@@ -10,7 +10,7 @@ def test_sqlite_wal_engine():
     with tempfile.TemporaryDirectory() as tmpdir:
         test_db = Path(tmpdir) / "memoir.db"
         version = run_migrations(test_db)
-        assert version == 2
+        assert version == 3
 
         with get_db_connection(test_db) as conn:
             cursor = conn.cursor()
@@ -47,6 +47,7 @@ def test_sqlite_wal_engine():
                 "idx_upload_sessions_user_status",
                 "idx_shared_album_active",
                 "idx_shared_album_asset",
+                "idx_media_trash_expires",
             }
             assert expected_indexes.issubset(indexes)
 

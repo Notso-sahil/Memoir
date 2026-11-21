@@ -10,7 +10,7 @@ from app.config import get_settings
 
 logger = logging.getLogger("memoir.database")
 
-TARGET_SCHEMA_VERSION = 2
+TARGET_SCHEMA_VERSION = 3
 
 MIGRATION_V1_SQL = """
 -- Memoir Server Schema Version 1
@@ -132,6 +132,12 @@ CREATE INDEX IF NOT EXISTS idx_shared_album_user ON shared_album_items(shared_by
 UPDATE users SET folder_name = username WHERE folder_name = '' OR folder_name IS NULL;
 """
 
+MIGRATION_V3_SQL = """
+-- Memoir Server Schema Version 3: Shared Album Trash with 30-Day Auto-Purge
+ALTER TABLE media_assets ADD COLUMN trash_expires_at TEXT;
+CREATE INDEX IF NOT EXISTS idx_media_trash_expires ON media_assets(trash_expires_at);
+"""
+
 
 def _configure_connection(conn: sqlite3.Connection) -> None:
     """Enforces Memoir WAL high-concurrency connection pragmas."""
@@ -188,6 +194,14 @@ def run_migrations(db_path: Path | None = None) -> int:
             conn.commit()
             current_version = 2
             logger.info("Database successfully migrated to version 2.")
+
+        if current_version < 3:
+            logger.info("Migrating Memoir database from version %d to 3...", current_version)
+            cursor.executescript(MIGRATION_V3_SQL)
+            cursor.execute("PRAGMA user_version = 3;")
+            conn.commit()
+            current_version = 3
+            logger.info("Database successfully migrated to version 3.")
         else:
             logger.debug("Database schema version is up to date (%d).", current_version)
 
