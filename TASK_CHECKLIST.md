@@ -711,6 +711,40 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.1.9 — resilient mobile-to-ssd media transfer pipeline"` + `git tag v2.1.9`
 
+---
+
+## PHASE 17: User Management Suite, Pytest Isolation Shield, Total Clean Slate & Operational Documentation (v2.2.0)
+
+- [x] **Step 17.1: Pytest Test Isolation Fixture (`backend/tests/conftest.py`)**
+  * **Files:** `backend/tests/conftest.py`
+  * **Action:** Create autouse fixture redirecting `MEMOIR_SSD_ROOT` to temporary directory so pytest never pollutes live SSD.
+  * **Verification Gate:** `pytest backend/tests/ -v` passes with 16 tests and leaves live SSD pristine.
+  * **Git Checkpoint:** `git commit -m "test(step-17.1): isolate pytest test runner to ephemeral mock SSD in conftest.py"`
+
+- [x] **Step 17.2: Auto-Create Storage Directory in `backend/app/auth.py`**
+  * **Files:** `backend/app/auth.py`
+  * **Action:** Ensure `seed_user` guarantees directory creation for any provisioned user.
+  * **Verification Gate:** `python -m py_compile backend/app/auth.py` and `pytest backend/tests/test_auth.py -v`.
+  * **Git Checkpoint:** `git commit -m "fix(step-17.2): auto-create physical storage folder in seed_user"`
+
+- [x] **Step 17.3: User Management Backend Service & PowerShell Utility**
+  * **Files:** `backend/app/user_manager.py`, `scripts/manage-users.ps1`
+  * **Action:** Implement `user_manager.py` backend service and `manage-users.ps1` providing List, Add, Remove, and SetPassword operations with interactive menu.
+  * **Verification Gate:** PowerShell AST check and functional CLI test.
+  * **Git Checkpoint:** `git commit -m "feat(step-17.3a): add python backend user_manager service"` and `git commit -m "feat(step-17.3b): add manage-users.ps1 utility for CLI and interactive family account administration"`
+
+- [x] **Step 17.4: Comprehensive Documentation Updates (`README.md`)**
+  * **Files:** `README.md`
+  * **Action:** Document user management commands, Argon2id password security, and operational workflows in `README.md`.
+  * **Verification Gate:** Markdown formatting check.
+  * **Git Checkpoint:** `git commit -m "docs(step-17.4): add user management CLI documentation and argon2id security guide to README.md"`
+
+- [x] **Step 17.5: Execute Total Clean Slate on SSD Storage & Database & v2.2.0 Release Tag**
+  * **Action:** Wipe all test and real users from `memoir.db` and `storage/`, empty chunks/staging/trash, full verification suite.
+  * **Verification Gate:** Storage empty, database clean, all 16 tests passing.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.2.0 — user management suite, pytest isolation, and storage clean slate"` + `git tag v2.2.0`
+
+
 
 
 
