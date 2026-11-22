@@ -212,7 +212,6 @@ export default function App() {
             userProfile={userProfile}
             onSelectAsset={(asset, idx, list) => handleOpenViewer(asset, idx ?? 0, list)}
             onNavigateSync={() => setActiveTab('sync')}
-            onNavigateProfile={() => setActiveTab('account')}
           />
         )}
 
@@ -222,7 +221,6 @@ export default function App() {
             token={token}
             currentUserId={userProfile?.user_id || ''}
             onSelectAsset={(asset, idx, list) => handleOpenViewer(asset, idx ?? 0, list)}
-            onNavigateProfile={() => setActiveTab('account')}
           />
         )}
 
@@ -233,7 +231,6 @@ export default function App() {
             displayName={userProfile?.display_name || ''}
             folderName={userProfile?.folder_name || ''}
             onSelectAsset={(asset, idx, list) => handleOpenViewer(asset, idx ?? 0, list)}
-            onNavigateProfile={() => setActiveTab('account')}
             onNavigateAlbums={() => setActiveTab('albums')}
           />
         )}

@@ -23,6 +23,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { AssetGridTile } from '../components/AssetGridTile';
@@ -50,7 +51,6 @@ interface TimelineScreenProps {
   userProfile?: UserProfileResponse | null;
   onSelectAsset?: (asset: LocalAssetLedgerRow, index?: number, assetList?: LocalAssetLedgerRow[]) => void;
   onNavigateSync?: () => void;
-  onNavigateProfile?: () => void;
 }
 
 type TimelineListItem =
@@ -92,7 +92,6 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   userProfile,
   onSelectAsset,
   onNavigateSync,
-  onNavigateProfile,
 }) => {
   const [assets, setAssets] = useState<LocalAssetLedgerRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -110,8 +109,11 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const scrollYRef = useRef(0);
   const flashListRef = useRef<any>(null);
 
-  const windowWidth = Dimensions.get('window').width;
-  const tileSize = (windowWidth - 3) / 3;
+  // Dynamic responsive grid metrics for all phones, tablets & iPads
+  const { width: windowWidth } = useWindowDimensions();
+  const numColumns = windowWidth >= 1024 ? 6 : windowWidth >= 768 ? 5 : windowWidth >= 600 ? 4 : 3;
+  const gap = 1.5;
+  const tileSize = (windowWidth - (numColumns - 1) * gap) / numColumns;
 
   const isSelectionMode = isExplicitSelectionMode || selectedIds.size > 0;
   const isAllSelected = assets.length > 0 && selectedIds.size === assets.length;
@@ -260,8 +262,8 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
 
   // Precompute 2D layout boundaries for drag-to-select
   const itemBounds = useMemo(() => {
-    return computeTimelineBounds(listData, tileSize, 1.5, 46, windowWidth, 3);
-  }, [listData, tileSize, windowWidth]);
+    return computeTimelineBounds(listData, tileSize, gap, 46, windowWidth, numColumns);
+  }, [listData, tileSize, gap, windowWidth, numColumns]);
 
   // Selection handlers
   const handleTilePress = (asset: LocalAssetLedgerRow) => {
@@ -462,25 +464,18 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           </View>
           <View style={styles.topRightActions}>
             <TouchableOpacity
-              style={styles.selectNavButton}
-              onPress={() => setIsExplicitSelectionMode(true)}
-            >
-              <Text style={styles.selectNavText}>Select</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
               style={styles.addPhotosNavButton}
               onPress={handlePickPhotos}
               disabled={isPicking}
             >
               <Text style={styles.addPhotosNavText}>{isPicking ? '...' : '+ Add'}</Text>
             </TouchableOpacity>
-            {onNavigateProfile && (
-              <TouchableOpacity style={styles.profileNavButton} onPress={onNavigateProfile}>
-                <Text style={styles.profileNavInitial}>
-                  {(userProfile?.display_name || userProfile?.username || 'U')[0].toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            )}
+            <TouchableOpacity
+              style={styles.selectNavButton}
+              onPress={() => setIsExplicitSelectionMode(true)}
+            >
+              <Text style={styles.selectNavText}>Select</Text>
+            </TouchableOpacity>
           </View>
         </View>
       )}
@@ -679,15 +674,16 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           listRef={flashListRef}
         >
           <FlashList
+            key={`timeline_${numColumns}`}
             ref={flashListRef}
             data={listData}
             renderItem={renderItem}
             keyExtractor={(item) => item.id}
-            numColumns={3}
+            numColumns={numColumns}
             getItemType={(item) => item.type}
             overrideItemLayout={(layout, item) => {
               if (item.type === 'header') {
-                layout.span = 3;
+                layout.span = numColumns;
               } else {
                 layout.span = 1;
               }
@@ -1055,7 +1051,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 6,
-    marginRight: 8,
     borderWidth: 1,
     borderColor: '#334155',
   },

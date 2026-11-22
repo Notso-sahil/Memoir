@@ -26,6 +26,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { DragSelectGrid, computeUniformGridBounds } from '../components/DragSelectGrid';
@@ -49,14 +50,8 @@ interface PrivateFolderScreenProps {
     index?: number,
     assetList?: LocalAssetLedgerRow[]
   ) => void;
-  onNavigateProfile?: () => void;
   onNavigateAlbums?: () => void;
 }
-
-const { width } = Dimensions.get('window');
-const COLUMN_COUNT = 3;
-const GAP = 1.5;
-const TILE_SIZE = (width - (COLUMN_COUNT - 1) * GAP) / COLUMN_COUNT;
 
 export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
   serverBaseUrl,
@@ -64,7 +59,6 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
   displayName,
   folderName,
   onSelectAsset,
-  onNavigateProfile,
   onNavigateAlbums,
 }) => {
   const [assets, setAssets] = useState<LocalAssetLedgerRow[]>([]);
@@ -79,6 +73,12 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
   const scrollYRef = useRef(0);
   const flashListRef = useRef<any>(null);
 
+  // Dynamic responsive grid metrics for all phones, tablets & iPads
+  const { width: windowWidth } = useWindowDimensions();
+  const numColumns = windowWidth >= 1024 ? 6 : windowWidth >= 768 ? 5 : windowWidth >= 600 ? 4 : 3;
+  const gap = 1.5;
+  const tileSize = (windowWidth - (numColumns - 1) * gap) / numColumns;
+
   const isSelectionMode = isExplicitSelectionMode || selectedIds.size > 0;
   const isAllSelected = assets.length > 0 && selectedIds.size === assets.length;
 
@@ -86,11 +86,11 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
   const itemBounds = useMemo(() => {
     return computeUniformGridBounds(
       assets.map((a) => a.device_asset_id),
-      TILE_SIZE,
-      GAP,
-      COLUMN_COUNT
+      tileSize,
+      gap,
+      numColumns
     );
-  }, [assets]);
+  }, [assets, tileSize, gap, numColumns]);
 
   const loadPrivateAssets = useCallback(async () => {
     try {
@@ -288,7 +288,11 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
 
     return (
       <TouchableOpacity
-        style={[styles.tile, isSelected && styles.tileSelected]}
+        style={[
+          styles.tile,
+          { width: tileSize, height: tileSize, marginRight: gap, marginBottom: gap },
+          isSelected && styles.tileSelected,
+        ]}
         onPress={() => handleTilePress(item, index)}
         onLongPress={() => handleTileLongPress(item)}
         activeOpacity={0.8}
@@ -354,8 +358,8 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
       ) : (
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Text style={styles.headerTitle}>{displayName || 'My'} Private Vault</Text>
-            <Text style={styles.headerSubtitle}>
+            <Text style={styles.headerTitle} numberOfLines={1}>{displayName || 'My'} Private Vault</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
               📁 storage/{folderName || 'private'}/ • Verified on SSD
             </Text>
           </View>
@@ -366,11 +370,6 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
             >
               <Text style={styles.selectNavText}>Select</Text>
             </TouchableOpacity>
-            {onNavigateProfile && (
-              <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
-                <Text style={styles.profileButtonIcon}>👤</Text>
-              </TouchableOpacity>
-            )}
           </View>
         </View>
       )}
@@ -493,11 +492,12 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
           listRef={flashListRef}
         >
           <FlashList
+            key={`private_${numColumns}`}
             ref={flashListRef}
             data={assets}
             renderItem={renderItem}
             keyExtractor={(item) => item.device_asset_id}
-            numColumns={COLUMN_COUNT}
+            numColumns={numColumns}
             contentContainerStyle={styles.listContent}
             refreshControl={
               <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#3b82f6" />
@@ -843,10 +843,6 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   tile: {
-    width: TILE_SIZE,
-    height: TILE_SIZE,
-    marginRight: GAP,
-    marginBottom: GAP,
     position: 'relative',
     backgroundColor: '#0a0e14',
   },

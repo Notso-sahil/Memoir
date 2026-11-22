@@ -24,6 +24,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { DragSelectGrid, computeUniformGridBounds } from '../components/DragSelectGrid';
@@ -45,20 +46,13 @@ interface SharedAlbumScreenProps {
     index?: number,
     assetList?: LocalAssetLedgerRow[]
   ) => void;
-  onNavigateProfile?: () => void;
 }
-
-const { width } = Dimensions.get('window');
-const COLUMN_COUNT = 3;
-const GAP = 1.5;
-const TILE_SIZE = (width - (COLUMN_COUNT - 1) * GAP) / COLUMN_COUNT;
 
 export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
   serverBaseUrl,
   token,
   currentUserId,
   onSelectAsset,
-  onNavigateProfile,
 }) => {
   const [items, setItems] = useState<SharedAlbumItem[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<string>('ALL');
@@ -73,6 +67,12 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
 
   const scrollYRef = useRef(0);
   const flashListRef = useRef<any>(null);
+
+  // Dynamic responsive grid metrics for all phones, tablets & iPads
+  const { width: windowWidth } = useWindowDimensions();
+  const numColumns = windowWidth >= 1024 ? 6 : windowWidth >= 768 ? 5 : windowWidth >= 600 ? 4 : 3;
+  const gap = 1.5;
+  const tileSize = (windowWidth - (numColumns - 1) * gap) / numColumns;
 
   const loadSharedMemories = useCallback(async () => {
     if (!serverBaseUrl || !token) {
@@ -152,11 +152,11 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
   const itemBounds = useMemo(() => {
     return computeUniformGridBounds(
       filteredItems.map((i) => i.shared_item_id),
-      TILE_SIZE,
-      GAP,
-      COLUMN_COUNT
+      tileSize,
+      gap,
+      numColumns
     );
-  }, [filteredItems]);
+  }, [filteredItems, tileSize, gap, numColumns]);
 
   const handleTilePress = (item: SharedAlbumItem, index: number) => {
     if (isSelectionMode) {
@@ -307,7 +307,11 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
 
     return (
       <TouchableOpacity
-        style={[styles.tile, isSelected && styles.tileSelected]}
+        style={[
+          styles.tile,
+          { width: tileSize, height: tileSize, marginRight: gap, marginBottom: gap },
+          isSelected && styles.tileSelected,
+        ]}
         onPress={() => handleTilePress(item, index)}
         onLongPress={() => handleTileLongPress(item)}
         activeOpacity={0.8}
@@ -371,8 +375,8 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
       ) : (
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Text style={styles.headerTitle}>Family Shared Album</Text>
-            <Text style={styles.headerSubtitle}>
+            <Text style={styles.headerTitle} numberOfLines={1}>Family Shared Album</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
               Memories visible to everyone • Stored on SSD
             </Text>
           </View>
@@ -383,11 +387,6 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
             >
               <Text style={styles.selectNavText}>Select</Text>
             </TouchableOpacity>
-            {onNavigateProfile && (
-              <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
-                <Text style={styles.profileButtonIcon}>👤</Text>
-              </TouchableOpacity>
-            )}
           </View>
         </View>
       )}
@@ -513,11 +512,12 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           listRef={flashListRef}
         >
           <FlashList
+            key={`shared_${numColumns}`}
             ref={flashListRef}
             data={filteredItems}
             renderItem={renderItem}
             keyExtractor={(item) => item.shared_item_id}
-            numColumns={COLUMN_COUNT}
+            numColumns={numColumns}
             contentContainerStyle={styles.listContent}
             refreshControl={
               <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#3b82f6" />
@@ -857,10 +857,6 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   tile: {
-    width: TILE_SIZE,
-    height: TILE_SIZE,
-    marginRight: GAP,
-    marginBottom: GAP,
     position: 'relative',
     backgroundColor: '#0a0e14',
   },

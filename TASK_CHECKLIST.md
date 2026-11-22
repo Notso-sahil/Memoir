@@ -1091,9 +1091,19 @@
 
 - [x] **Step 23.5: Clean Top Bar Header in Photos Tab (Remove Sync Button)**
   * **Files:** `mobile/src/screens/TimelineScreen.tsx`
-  * **Action:** Removed top `[Sync]` button from `TimelineScreen.tsx` top action bar, leaving a clean native gallery aesthetic (`[Select]`, `[+ Add]`, and Profile icon) with synchronization managed through the dedicated consoles and background sync.
+  * **Action:** Removed top `[Sync]` button from `TimelineScreen.tsx` top action bar, leaving a clean native gallery aesthetic with synchronization managed through the dedicated consoles and background sync.
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
-  * **Git Checkpoint:** `git commit -m "feat(step-23.5): remove sync button from photos section header"`
+  * **Git Checkpoint:** `git commit -m "feat(step-23.5): remove sync button from photos section header"` + `git tag step-23.5`
+
+- [x] **Step 23.6: Clean Top Headers & Universal Tablet/iPad Responsive Layout Suite**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`, `mobile/src/screens/PrivateFolderScreen.tsx`, `mobile/src/screens/SharedAlbumScreen.tsx`, `mobile/src/screens/TrashScreen.tsx`, `mobile/App.tsx`
+  * **Action:**
+    1. Removed redundant top-right Account/Profile avatar buttons from `TimelineScreen.tsx`, `PrivateFolderScreen.tsx`, and `SharedAlbumScreen.tsx` (account management is already universally accessible in the bottom navigation bar).
+    2. Replaced static file-scope dimension reads with dynamic `useWindowDimensions()` across all grid screens (`TimelineScreen`, `PrivateFolderScreen`, `SharedAlbumScreen`, `TrashScreen`), dynamically scaling columns (`numColumns = windowWidth >= 1024 ? 6 : windowWidth >= 768 ? 5 : windowWidth >= 600 ? 4 : 3`) and tile dimensions for flawless rendering on all phones, foldables, and iPad models.
+    3. Added `numberOfLines={1}` to header titles and subtitles to prevent multi-line vertical stretching.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors; 16/16 backend pytest pass; PowerShell AST OK.
+  * **Git Checkpoint:** `git commit -m "feat(step-23.6): remove redundant top account avatars and add responsive tablet/ipad grid layout"`
+
 
 
 

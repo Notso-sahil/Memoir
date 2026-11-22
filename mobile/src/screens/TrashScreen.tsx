@@ -22,6 +22,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -41,11 +42,6 @@ interface TrashScreenProps {
   onBack: () => void;
 }
 
-const { width } = Dimensions.get('window');
-const COLUMN_COUNT = 3;
-const GAP = 1.5;
-const TILE_SIZE = (width - (COLUMN_COUNT - 1) * GAP) / COLUMN_COUNT;
-
 export const TrashScreen: React.FC<TrashScreenProps> = ({
   serverBaseUrl,
   token,
@@ -57,6 +53,12 @@ export const TrashScreen: React.FC<TrashScreenProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isSelectionMode, setIsSelectionMode] = useState(false);
+
+  // Dynamic responsive grid metrics for all phones, tablets & iPads
+  const { width: windowWidth } = useWindowDimensions();
+  const numColumns = windowWidth >= 1024 ? 6 : windowWidth >= 768 ? 5 : windowWidth >= 600 ? 4 : 3;
+  const gap = 1.5;
+  const tileSize = (windowWidth - (numColumns - 1) * gap) / numColumns;
 
   const loadTrash = useCallback(async () => {
     if (!serverBaseUrl || !token) {
@@ -178,7 +180,11 @@ export const TrashScreen: React.FC<TrashScreenProps> = ({
 
     return (
       <TouchableOpacity
-        style={[styles.tile, isSelected && styles.tileSelected]}
+        style={[
+          styles.tile,
+          { width: tileSize, height: tileSize, marginRight: gap, marginBottom: gap },
+          isSelected && styles.tileSelected,
+        ]}
         onPress={() => {
           if (isSelectionMode) {
             handleToggleSelect(item.id);
@@ -287,10 +293,11 @@ export const TrashScreen: React.FC<TrashScreenProps> = ({
         </View>
       ) : (
         <FlashList
+          key={`trash_${numColumns}`}
           data={items}
           renderItem={renderItem}
           keyExtractor={(item) => item.id}
-          numColumns={COLUMN_COUNT}
+          numColumns={numColumns}
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl
@@ -447,10 +454,6 @@ const styles = StyleSheet.create({
     paddingBottom: 80,
   },
   tile: {
-    width: TILE_SIZE,
-    height: TILE_SIZE,
-    marginRight: GAP,
-    marginBottom: GAP,
     backgroundColor: '#161d27',
     position: 'relative',
   },
