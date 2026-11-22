@@ -53,22 +53,10 @@ export const AssetGridTile: React.FC<AssetGridTileProps> = React.memo(
     // Status badge configuration
     const renderStatusBadge = (state: SyncState) => {
       switch (state) {
-        case 'SYNCED_BOTH':
-          return (
-            <View style={[styles.statusBadge, styles.syncedBadge]}>
-              <Text style={styles.badgeText}>✓</Text>
-            </View>
-          );
         case 'ARCHIVED_SERVER_ONLY':
           return (
             <View style={[styles.statusBadge, styles.archivedBadge]}>
               <Text style={styles.badgeText}>SSD</Text>
-            </View>
-          );
-        case 'EXCLUDED_LOCAL':
-          return (
-            <View style={[styles.statusBadge, styles.excludedBadge]}>
-              <Text style={styles.badgeText}>✕</Text>
             </View>
           );
         case 'PENDING_SYNC':
@@ -77,6 +65,8 @@ export const AssetGridTile: React.FC<AssetGridTileProps> = React.memo(
               <Text style={styles.badgeText}>⏱</Text>
             </View>
           );
+        case 'SYNCED_BOTH':
+        case 'EXCLUDED_LOCAL':
         default:
           return null;
       }
@@ -128,9 +118,11 @@ AssetGridTile.displayName = 'AssetGridTile';
 
 const styles = StyleSheet.create({
   container: {
-    padding: 1,
+    padding: 0,
+    marginRight: 1.5,
+    marginBottom: 1.5,
     position: 'relative',
-    backgroundColor: '#121212',
+    backgroundColor: '#0a0e14',
   },
   image: {
     width: '100%',
