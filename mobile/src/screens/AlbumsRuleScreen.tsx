@@ -34,6 +34,7 @@ interface AlbumsRuleScreenProps {
   deviceId?: string;
   onBack?: () => void;
   onNavigateSync?: () => void;
+  onNavigateTrash?: () => void;
 }
 
 export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({
@@ -42,6 +43,7 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({
   deviceId,
   onBack,
   onNavigateSync,
+  onNavigateTrash,
 }) => {
   const [albums, setAlbums] = useState<AlbumSyncRuleRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -244,6 +246,26 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({
           are archived onto your home SSD vault. Tap "Transfer to SSD" to begin archiving.
         </Text>
       </View>
+
+      {/* Utilities / Recently Deleted */}
+      {onNavigateTrash && (
+        <TouchableOpacity
+          style={styles.trashRow}
+          onPress={onNavigateTrash}
+          activeOpacity={0.7}
+        >
+          <View style={styles.trashIconBox}>
+            <Text style={styles.trashIcon}>🗑️</Text>
+          </View>
+          <View style={styles.trashTextContainer}>
+            <Text style={styles.trashTitle}>Recently Deleted</Text>
+            <Text style={styles.trashSubtitle}>
+              Recover or permanently delete trashed media on SSD
+            </Text>
+          </View>
+          <Text style={styles.trashChevron}>›</Text>
+        </TouchableOpacity>
+      )}
 
       {/* Albums List */}
       {isLoading ? (
@@ -458,5 +480,47 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 15,
     fontWeight: 'bold',
+  },
+  trashRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#181f2a',
+    marginHorizontal: 16,
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#263345',
+  },
+  trashIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 107, 107, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  trashIcon: {
+    fontSize: 18,
+  },
+  trashTextContainer: {
+    flex: 1,
+  },
+  trashTitle: {
+    color: '#f8f9fa',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  trashSubtitle: {
+    color: '#868e96',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  trashChevron: {
+    color: '#495057',
+    fontSize: 22,
+    fontWeight: '300',
+    marginLeft: 8,
   },
 });
