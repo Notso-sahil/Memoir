@@ -204,6 +204,177 @@ export async function markAssetArchivedServerOnly(deviceAssetId: string): Promis
 }
 
 /**
+ * Updates an asset's local_uri when a picked or cached local copy is restored.
+ */
+export async function updateAssetLocalUri(deviceAssetId: string, localUri: string): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    'UPDATE local_asset_ledger SET local_uri = ?, updated_at = ? WHERE device_asset_id = ?;',
+    [localUri, Date.now(), deviceAssetId]
+  );
+}
+
+/**
+ * Automatically detects and merges duplicate rows in local_asset_ledger:
+ * 1. Duplicates by non-null sha256_hash
+ * 2. Duplicates by non-null server_asset_id
+ * 3. Duplicates where a picker_ asset has the same filename and file_size_bytes as an existing device asset
+ * Keeps the primary/best row (prioritizing SYNCED_BOTH/ARCHIVED_SERVER_ONLY, then non-picker ID, then oldest row),
+ * and purges redundant rows from local_asset_ledger and upload_chunk_queue.
+ */
+export async function deduplicateLocalLedger(): Promise<number> {
+  const db = await getClientDatabase();
+  let purgedCount = 0;
+
+  // 1. Find duplicates by sha256_hash
+  const duplicateHashRows = await db.getAllAsync<{ sha256_hash: string; count: number }>(
+    `SELECT sha256_hash, COUNT(*) as count 
+     FROM local_asset_ledger 
+     WHERE sha256_hash IS NOT NULL AND sha256_hash != ''
+     GROUP BY sha256_hash 
+     HAVING count > 1;`
+  );
+
+  for (const group of duplicateHashRows) {
+    const rows = await db.getAllAsync<LocalAssetLedgerRow>(
+      `SELECT * FROM local_asset_ledger WHERE sha256_hash = ? ORDER BY 
+         CASE 
+           WHEN sync_state = 'SYNCED_BOTH' THEN 1
+           WHEN sync_state = 'ARCHIVED_SERVER_ONLY' THEN 2
+           WHEN sync_state = 'PENDING_SYNC' THEN 3
+           ELSE 4
+         END ASC,
+         CASE WHEN device_asset_id NOT LIKE 'picker_%' THEN 1 ELSE 2 END ASC,
+         captured_at ASC;`,
+      [group.sha256_hash]
+    );
+
+    if (rows.length > 1) {
+      const primary = rows[0];
+      const redundancies = rows.slice(1);
+
+      await db.withTransactionAsync(async () => {
+        for (const red of redundancies) {
+          if (!primary.local_uri && red.local_uri) {
+            await db.runAsync(
+              'UPDATE local_asset_ledger SET local_uri = ? WHERE device_asset_id = ?;',
+              [red.local_uri, primary.device_asset_id]
+            );
+            primary.local_uri = red.local_uri;
+          }
+          if (!primary.server_asset_id && red.server_asset_id) {
+            await db.runAsync(
+              'UPDATE local_asset_ledger SET server_asset_id = ?, thumbhash = COALESCE(thumbhash, ?), sync_state = ? WHERE device_asset_id = ?;',
+              [red.server_asset_id, red.thumbhash, red.sync_state, primary.device_asset_id]
+            );
+          }
+          await db.runAsync('DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;', [red.device_asset_id]);
+          await db.runAsync('DELETE FROM local_asset_ledger WHERE device_asset_id = ?;', [red.device_asset_id]);
+          purgedCount++;
+        }
+      });
+    }
+  }
+
+  // 2. Find duplicates by server_asset_id (in case sha256 differed or was null)
+  const duplicateServerIdRows = await db.getAllAsync<{ server_asset_id: string; count: number }>(
+    `SELECT server_asset_id, COUNT(*) as count 
+     FROM local_asset_ledger 
+     WHERE server_asset_id IS NOT NULL AND server_asset_id != ''
+     GROUP BY server_asset_id 
+     HAVING count > 1;`
+  );
+
+  for (const group of duplicateServerIdRows) {
+    const rows = await db.getAllAsync<LocalAssetLedgerRow>(
+      `SELECT * FROM local_asset_ledger WHERE server_asset_id = ? ORDER BY 
+         CASE 
+           WHEN sync_state = 'SYNCED_BOTH' THEN 1
+           WHEN sync_state = 'ARCHIVED_SERVER_ONLY' THEN 2
+           ELSE 3
+         END ASC,
+         CASE WHEN device_asset_id NOT LIKE 'picker_%' THEN 1 ELSE 2 END ASC,
+         captured_at ASC;`,
+      [group.server_asset_id]
+    );
+
+    if (rows.length > 1) {
+      const primary = rows[0];
+      const redundancies = rows.slice(1);
+
+      await db.withTransactionAsync(async () => {
+        for (const red of redundancies) {
+          if (!primary.local_uri && red.local_uri) {
+            await db.runAsync(
+              'UPDATE local_asset_ledger SET local_uri = ? WHERE device_asset_id = ?;',
+              [red.local_uri, primary.device_asset_id]
+            );
+            primary.local_uri = red.local_uri;
+          }
+          await db.runAsync('DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;', [red.device_asset_id]);
+          await db.runAsync('DELETE FROM local_asset_ledger WHERE device_asset_id = ?;', [red.device_asset_id]);
+          purgedCount++;
+        }
+      });
+    }
+  }
+
+  // 3. Find duplicates where a picker_ row shares identical filename and file_size_bytes with another row
+  const pickerDuplicates = await db.getAllAsync<{ filename: string; file_size_bytes: number; count: number }>(
+    `SELECT filename, file_size_bytes, COUNT(*) as count
+     FROM local_asset_ledger
+     WHERE file_size_bytes > 0 AND filename IS NOT NULL
+     GROUP BY filename, file_size_bytes
+     HAVING count > 1;`
+  );
+
+  for (const group of pickerDuplicates) {
+    const rows = await db.getAllAsync<LocalAssetLedgerRow>(
+      `SELECT * FROM local_asset_ledger 
+       WHERE filename = ? AND file_size_bytes = ? 
+       ORDER BY 
+         CASE 
+           WHEN sync_state = 'SYNCED_BOTH' THEN 1
+           WHEN sync_state = 'ARCHIVED_SERVER_ONLY' THEN 2
+           WHEN sync_state = 'PENDING_SYNC' THEN 3
+           ELSE 4
+         END ASC,
+         CASE WHEN device_asset_id NOT LIKE 'picker_%' THEN 1 ELSE 2 END ASC,
+         captured_at ASC;`,
+      [group.filename, group.file_size_bytes]
+    );
+
+    if (rows.length > 1) {
+      const primary = rows[0];
+      const redundancies = rows.slice(1);
+
+      await db.withTransactionAsync(async () => {
+        for (const red of redundancies) {
+          if (!primary.local_uri && red.local_uri) {
+            await db.runAsync(
+              'UPDATE local_asset_ledger SET local_uri = ? WHERE device_asset_id = ?;',
+              [red.local_uri, primary.device_asset_id]
+            );
+            primary.local_uri = red.local_uri;
+          }
+          if (!primary.server_asset_id && red.server_asset_id) {
+            await db.runAsync(
+              'UPDATE local_asset_ledger SET server_asset_id = ?, thumbhash = COALESCE(thumbhash, ?), sync_state = ? WHERE device_asset_id = ?;',
+              [red.server_asset_id, red.thumbhash, red.sync_state, primary.device_asset_id]
+            );
+          }
+          await db.runAsync('DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;', [red.device_asset_id]);
+          await db.runAsync('DELETE FROM local_asset_ledger WHERE device_asset_id = ?;', [red.device_asset_id]);
+          purgedCount++;
+        }
+      });
+    }
+  }
+
+  return purgedCount;
+}
+
+/**
  * Sets per-asset manual override (FORCE_INCLUDE / FORCE_EXCLUDE / NONE).
  */
 export async function setManualOverride(

@@ -114,3 +114,10 @@ def test_chunked_upload_and_resumption_workflow():
         row = c.fetchone()
         assert row is not None
         assert row["server_protection_lock"] == 1
+
+    # 7. Verify Tier 4 Deduplication Gate: Initializing upload for already completed hash returns 409 Conflict
+    dup_init_res = client.post("/api/v1/upload/init", json=init_payload, headers=headers)
+    assert dup_init_res.status_code == 409
+    dup_detail = dup_init_res.json()["detail"]
+    assert dup_detail["error_code"] == "ASSET_ALREADY_EXISTS"
+    assert dup_detail["server_asset_id"] == comp_data["server_asset_id"]

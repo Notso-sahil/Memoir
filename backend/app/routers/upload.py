@@ -52,6 +52,32 @@ async def init_upload(
 
     with get_db_connection() as conn:
         cursor = conn.cursor()
+        # 1. HARD DEDUPLICATION GATE: Check if asset is ALREADY safely stored in media_assets
+        cursor.execute(
+            """
+            SELECT id, original_filename, disk_rel_path, thumbhash
+            FROM media_assets
+            WHERE user_id = ? AND sha256_hash = ? AND is_trashed = 0;
+            """,
+            (user_id, req.sha256_hash.lower()),
+        )
+        already_saved = cursor.fetchone()
+        if already_saved:
+            logger.info(
+                "Upload init rejected: SHA-256 %s already exists in media_assets as %s",
+                req.sha256_hash,
+                already_saved["id"],
+            )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error_code": "ASSET_ALREADY_EXISTS",
+                    "server_asset_id": already_saved["id"],
+                    "message": "Asset already exists in your Memoir SSD vault.",
+                    "recoverable": True,
+                },
+            )
+
         # Check if an existing in-progress session exists for this user and hash
         cursor.execute(
             """
@@ -264,11 +290,24 @@ async def complete_upload(
     filename = Path(session["original_filename"]).name
     target_storage_file = user_storage_dir / filename
 
-    # Avoid overwriting distinct files with identical filenames
+    # Avoid overwriting distinct files with identical filenames, but do NOT duplicate identical files
     if target_storage_file.exists():
-        target_storage_file = user_storage_dir / f"{final_sha256[:8]}_{filename}"
+        disk_hasher = hashlib.sha256()
+        async with aiofiles.open(target_storage_file, "rb") as existing_fp:
+            while chunk := await existing_fp.read(1048576):
+                disk_hasher.update(chunk)
+        existing_disk_hash = disk_hasher.hexdigest().lower()
 
-    shutil.move(str(assembled_path), str(target_storage_file))
+        if existing_disk_hash == final_sha256:
+            # File on disk is already 100% identical: delete assembled buffer and reuse disk file
+            assembled_path.unlink(missing_ok=True)
+        else:
+            # Filename collision with different content: use hash prefix
+            target_storage_file = user_storage_dir / f"{final_sha256[:8]}_{filename}"
+            shutil.move(str(assembled_path), str(target_storage_file))
+    else:
+        shutil.move(str(assembled_path), str(target_storage_file))
+
     disk_rel_path = target_storage_file.relative_to(settings.SSD_ROOT).as_posix()
 
     # Process media off-event-loop via ProcessPoolExecutor

@@ -31,6 +31,7 @@ import { AssetGridTile } from '../components/AssetGridTile';
 import { DragSelectGrid, computeTimelineBounds } from '../components/DragSelectGrid';
 import { UpdateBanner } from '../components/UpdateBanner';
 import {
+  deduplicateLocalLedger,
   getTimelineAssets,
   reconcileVaultStateWithServer,
   setManualOverride,
@@ -133,6 +134,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   // Load assets from client SQLite ledger
   const loadAssets = useCallback(async () => {
     try {
+      await deduplicateLocalLedger();
       const items = await getTimelineAssets(500, 0);
       setAssets(items);
       await checkPermissions();
@@ -148,9 +150,10 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     let isMounted = true;
     (async () => {
       try {
+        await deduplicateLocalLedger();
         await pruneDeletedDeviceAssets();
       } catch (err: any) {
-        console.warn('Initial gallery prune non-fatal error:', err?.message);
+        console.warn('Initial gallery dedupe/prune non-fatal error:', err?.message);
       }
       if (isMounted) {
         await loadAssets();
@@ -220,19 +223,27 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     setIsPicking(true);
     try {
       const res = await pickAndImportPhotosFromGallery();
-      if (!res.canceled && res.importedCount > 0) {
-        await loadAssets();
-        if (serverBaseUrl && token && deviceId) {
+      if (!res.canceled) {
+        if (res.importedCount > 0) {
+          await loadAssets();
+          if (serverBaseUrl && token && deviceId) {
+            Alert.alert(
+              'Photos Imported',
+              `Imported ${res.importedCount} item(s) to device ledger. Would you like to transfer them to your Memoir SSD vault now?`,
+              [
+                { text: 'Later', style: 'cancel' },
+                {
+                  text: 'Transfer to SSD Now ➔',
+                  onPress: handleDirectSync,
+                },
+              ]
+            );
+          }
+        } else if (res.alreadyExistingCount > 0) {
+          await loadAssets();
           Alert.alert(
-            'Photos Imported',
-            `Imported ${res.importedCount} item(s) to device ledger. Would you like to transfer them to your Memoir SSD vault now?`,
-            [
-              { text: 'Later', style: 'cancel' },
-              {
-                text: 'Transfer to SSD Now ➔',
-                onPress: handleDirectSync,
-              },
-            ]
+            'Already in Library 🎉',
+            'Selected photo(s) are already in your Memoir library and safely accounted for.'
           );
         }
       }

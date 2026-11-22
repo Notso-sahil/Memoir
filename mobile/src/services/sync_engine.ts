@@ -14,6 +14,7 @@ import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
+  deduplicateLocalLedger,
   enqueueUploadSession,
   exportLedgerBackupData,
   getActiveUploadSession,
@@ -156,20 +157,13 @@ export function inferMimeType(filename: string, mediaType: MediaType): string {
 }
 
 /**
- * Computes SHA-256 hash lazily for a local media asset.
- * Supports both content:// and file:// schemes reliably.
+ * Computes the SHA-256 hash and exact size in bytes directly from any local file or content:// URI.
  */
-export async function computeAssetSha256(
-  asset: LocalAssetLedgerRow
+export async function computeFileSha256FromUri(
+  uri: string,
+  filename: string
 ): Promise<{ hash: string; sizeBytes: number }> {
-  if (!asset.local_uri) {
-    throw new Error(`Asset ${asset.device_asset_id} has no local URI`);
-  }
-
-  const { localUri, isTemp, sizeBytes: knownSize } = await ensureLocalFileUri(
-    asset.local_uri,
-    asset.filename
-  );
+  const { localUri, isTemp, sizeBytes: knownSize } = await ensureLocalFileUri(uri, filename);
 
   try {
     const base64 = await FileSystem.readAsStringAsync(localUri, {
@@ -182,19 +176,35 @@ export async function computeAssetSha256(
     );
     const hash = bufferToHex(hashBuffer);
     const sizeBytes = bytes.byteLength || knownSize;
+    return { hash, sizeBytes };
+  } finally {
+    if (isTemp) {
+      await FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
+    }
+  }
+}
 
+/**
+ * Computes SHA-256 hash lazily for a local media asset.
+ * Supports both content:// and file:// schemes reliably.
+ */
+export async function computeAssetSha256(
+  asset: LocalAssetLedgerRow
+): Promise<{ hash: string; sizeBytes: number }> {
+  if (!asset.local_uri) {
+    throw new Error(`Asset ${asset.device_asset_id} has no local URI`);
+  }
+
+  try {
+    const { hash, sizeBytes } = await computeFileSha256FromUri(asset.local_uri, asset.filename);
     await updateAssetSha256(asset.device_asset_id, hash, sizeBytes);
     console.log(
       `[SyncEngine] Computed SHA256 for ${asset.filename}: ${hash.substring(0, 16)}... (${sizeBytes} bytes)`
     );
     return { hash, sizeBytes };
   } catch (err: any) {
-    console.error(`[SyncEngine] Failed to compute SHA256 for ${asset.filename} (${localUri}):`, err?.message);
+    console.error(`[SyncEngine] Failed to compute SHA256 for ${asset.filename} (${asset.local_uri}):`, err?.message);
     throw err;
-  } finally {
-    if (isTemp) {
-      await FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
-    }
   }
 }
 
@@ -243,6 +253,11 @@ export async function performDeltaCheckHandshake(
   // Instantly mark already uploaded assets as SYNCED_BOTH
   for (const existing of data.already_on_ssd) {
     await markAssetSynced(existing.device_asset_id, existing.server_asset_id, existing.thumbhash);
+  }
+
+  // Auto-deduplicate any redundant rows that now point to the same server_asset_id or hash
+  if (data.already_on_ssd.length > 0) {
+    await deduplicateLocalLedger();
   }
 
   return data.need_upload;
@@ -358,6 +373,17 @@ export async function uploadAssetInChunks(
     });
 
     if (!initRes.ok) {
+      if (initRes.status === 409) {
+        // Asset already safely exists in SSD vault: mark as SYNCED_BOTH and finish
+        const errJson = await initRes.json().catch(() => null);
+        const serverAssetId = errJson?.detail?.server_asset_id || errJson?.server_asset_id;
+        if (serverAssetId) {
+          console.log(`[SyncEngine] Asset ${asset.filename} already on SSD vault (Server ID: ${serverAssetId}). Deduplicating...`);
+          await markAssetSynced(asset.device_asset_id, serverAssetId, asset.thumbhash || '');
+          await deduplicateLocalLedger();
+          return;
+        }
+      }
       const errBody = await initRes.text().catch(() => '');
       throw new Error(`Upload init failed with HTTP ${initRes.status}: ${errBody}`);
     }

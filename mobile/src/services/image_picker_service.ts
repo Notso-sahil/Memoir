@@ -8,12 +8,18 @@
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
-import { upsertDiscoveredAsset } from '../db/ledger_queries';
+import {
+  getAssetBySha256,
+  updateAssetLocalUri,
+  upsertDiscoveredAsset,
+} from '../db/ledger_queries';
+import { computeFileSha256FromUri } from './sync_engine';
 import { LocalAssetLedgerRow, MediaType } from '../types/contracts';
 
 export interface PickerImportResult {
   canceled: boolean;
   importedCount: number;
+  alreadyExistingCount: number;
   error?: string;
 }
 
@@ -28,10 +34,11 @@ export async function pickAndImportPhotosFromGallery(): Promise<PickerImportResu
     });
 
     if (result.canceled || !result.assets || result.assets.length === 0) {
-      return { canceled: true, importedCount: 0 };
+      return { canceled: true, importedCount: 0, alreadyExistingCount: 0 };
     }
 
     let importedCount = 0;
+    let alreadyExistingCount = 0;
 
     for (const item of result.assets) {
       try {
@@ -43,36 +50,44 @@ export async function pickAndImportPhotosFromGallery(): Promise<PickerImportResu
         }
 
         const mediaType: MediaType = item.type === 'video' ? 'VIDEO' : 'PHOTO';
-        let fileSize = item.fileSize || 0;
-
-        if (fileSize === 0) {
-          try {
-            const info = await FileSystem.getInfoAsync(uri);
-            if (info.exists && typeof info.size === 'number' && info.size > 0) {
-              fileSize = info.size;
-            } else {
-              fileSize = 1024 * 1024;
-            }
-          } catch {
-            fileSize = 1024 * 1024; // Fallback estimate
-          }
-        }
-
         const duration = item.duration ? Math.round(item.duration / 1000) : 0;
         const capturedAt = item.exif?.DateTimeOriginal
           ? new Date(item.exif.DateTimeOriginal.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3')).getTime() || Date.now()
           : Date.now();
 
-        // Stable device asset id from URI or assetId
-        const idSource = item.assetId || uri;
-        const hashBuf = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, idSource);
-        const deviceAssetId = `picker_${hashBuf.substring(0, 16)}`;
+        // 1. TIER 1 DEDUPLICATION: Compute SHA-256 immediately before ledger insertion
+        let hash: string;
+        let fileSize: number;
+        try {
+          const hashRes = await computeFileSha256FromUri(uri, filename);
+          hash = hashRes.hash;
+          fileSize = hashRes.sizeBytes;
+        } catch (hashErr: any) {
+          console.warn('Fallback hash calculation for picked item:', hashErr?.message);
+          const hashBuf = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, uri);
+          hash = hashBuf;
+          fileSize = item.fileSize || 1024 * 1024;
+        }
 
+        // 2. Check if asset already exists in local SQLite ledger by SHA-256
+        const existing = await getAssetBySha256(hash);
+        if (existing) {
+          console.log(`[ImagePicker] Photo ${filename} (${hash.substring(0, 16)}) already in library. Skipping duplicate.`);
+          // If existing asset has no local_uri (e.g. ARCHIVED_SERVER_ONLY), restore local uri preview
+          if (!existing.local_uri) {
+            await updateAssetLocalUri(existing.device_asset_id, uri);
+          }
+          alreadyExistingCount++;
+          continue;
+        }
+
+        // 3. Brand new asset: deterministic ID based on content hash (never dynamic/random)
+        const deviceAssetId = `picker_${hash.substring(0, 16)}`;
         const quickSig = `${capturedAt}_${duration}_${filename}_${fileSize}`;
 
         const assetRow: LocalAssetLedgerRow = {
           device_asset_id: deviceAssetId,
-          sha256_hash: null,
+          sha256_hash: hash,
           quick_signature: quickSig,
           album_id: 'gallery_picker',
           media_type: mediaType,
@@ -97,9 +112,9 @@ export async function pickAndImportPhotosFromGallery(): Promise<PickerImportResu
       }
     }
 
-    return { canceled: false, importedCount };
+    return { canceled: false, importedCount, alreadyExistingCount };
   } catch (err: any) {
     console.error('Photo picker failed:', err);
-    return { canceled: false, importedCount: 0, error: err?.message || 'Failed to open photo picker' };
+    return { canceled: false, importedCount: 0, alreadyExistingCount: 0, error: err?.message || 'Failed to open photo picker' };
   }
 }

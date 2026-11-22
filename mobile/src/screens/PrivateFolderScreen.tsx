@@ -31,6 +31,7 @@ import {
 } from 'react-native';
 import { DragSelectGrid, computeUniformGridBounds } from '../components/DragSelectGrid';
 import {
+  deduplicateLocalLedger,
   getPrivateVaultAssets,
   markAssetServerTrashed,
   reconcileVaultStateWithServer,
@@ -94,6 +95,7 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
 
   const loadPrivateAssets = useCallback(async () => {
     try {
+      await deduplicateLocalLedger();
       if (serverBaseUrl && token) {
         await reconcileVaultStateWithServer(serverBaseUrl, token);
       }

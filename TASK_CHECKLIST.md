@@ -1149,6 +1149,51 @@
   * **Verification Gate:** 100% of checks pass across mobile TypeScript, backend pytest, linter, and PowerShell scripts.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.2 — ios responsive header zero-clip and gallery deletion pruning"` + `git tag v2.6.2`
 
+---
+
+## Phase 25: End-to-End Asset Deduplication & Duplicate Prevention on Mobile and SSD Vault (v2.6.3)
+
+- [x] **Step 25.1: Instant SHA-256 Deduplication at Photo Picker Import Gate**
+  * **Files:** `mobile/src/services/image_picker_service.ts`, `mobile/src/services/sync_engine.ts`, `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:**
+    1. Exported `computeFileSha256FromUri` in `sync_engine.ts` to compute SHA-256 directly from any local file or content:// URI.
+    2. In `pickAndImportPhotosFromGallery()`: Computed SHA-256 immediately upon picking. Queried `local_asset_ledger` via `getAssetBySha256(hash)`:
+       - If matching row already exists: Skipped insertion, restored `local_uri` if null, incremented `alreadyExistingCount`.
+       - If new: Assigned deterministic ID `picker_${hash.substring(0, 16)}`, set `sha256_hash = hash`, and inserted row.
+    3. In `TimelineScreen.tsx`: Handled `alreadyExistingCount > 0` with a friendly alert informing user the photo is already in their library.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-25.1): instant sha256 deduplication at photo picker import gate"`
+
+- [x] **Step 25.2: Client Ledger Auto-Deduplication Engine (`deduplicateLocalLedger`)**
+  * **Files:** `mobile/src/db/ledger_queries.ts`, `mobile/src/screens/TimelineScreen.tsx`, `mobile/src/screens/PrivateFolderScreen.tsx`, `mobile/src/services/sync_engine.ts`
+  * **Action:**
+    1. Added `deduplicateLocalLedger()` to `ledger_queries.ts`: Finds and merges duplicate rows in `local_asset_ledger` sharing identical non-null `sha256_hash`, `server_asset_id`, or `filename` + `file_size_bytes`.
+    2. Keeps the primary row (prioritizing `SYNCED_BOTH` / `ARCHIVED_SERVER_ONLY`, oldest `captured_at`), preserves `local_uri` / `server_asset_id`, and purges redundant rows from `local_asset_ledger` and `upload_chunk_queue`.
+    3. Added `updateAssetLocalUri(deviceAssetId, localUri)` to safely restore local file pointers.
+    4. Wired `deduplicateLocalLedger()` into `loadAssets()` and mount in `TimelineScreen.tsx`, `loadPrivateAssets()` in `PrivateFolderScreen.tsx`, and `performDeltaCheckHandshake()` in `sync_engine.ts`.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-25.2): implement client ledger auto-deduplication engine"`
+
+- [x] **Step 25.3: Server-Side Hard Deduplication Gate & Physical Disk Deduplication**
+  * **Files:** `backend/app/routers/upload.py`, `backend/tests/test_upload.py`, `mobile/src/services/sync_engine.ts`
+  * **Action:**
+    1. In `POST /api/v1/upload/init`: Checked `media_assets` for `user_id = ? AND sha256_hash = ? AND is_trashed = 0`. If found, rejected initiation with `HTTP 409 Conflict` (`ASSET_ALREADY_EXISTS`) and returned existing `server_asset_id`.
+    2. In `uploadAssetInChunks` on mobile: Handled `HTTP 409 Conflict` gracefully by marking the local asset as `SYNCED_BOTH` with the server ID, calling `deduplicateLocalLedger()`, and completing without error.
+    3. In `POST /api/v1/upload/complete`: If `target_storage_file.exists()`, computed SHA-256 of the file on disk. If identical to `final_sha256`, unlinked `assembled_path` and reused disk file, preventing duplicate disk files (`{hash[:8]}_{filename}`).
+    4. Added automated test assertion in `test_upload.py` verifying that initializing upload for an existing hash returns 409 Conflict.
+  * **Verification Gate:** `ruff check backend/` passes, `pytest backend/tests/ -v` passes (16/16).
+  * **Git Checkpoint:** `git commit -m "feat(step-25.3): server-side hard deduplication gate and physical disk deduplication"`
+
+- [x] **Step 25.4: 2-Pass Verification Protocol & v2.6.3 Release Checkpoint**
+  * **Files:** `TASK_CHECKLIST.md`
+  * **Action:**
+    1. Static AST & type verification: `cd mobile && npx tsc --noEmit` (0 errors), `backend\.venv\Scripts\ruff.exe check backend/` (0 errors), PowerShell AST check on all 9 `scripts/*.ps1` files (all OK).
+    2. Functional verification: `backend\.venv\Scripts\python.exe -m pytest backend/tests/ -v` (16/16 passed).
+    3. Update `TASK_CHECKLIST.md`.
+    4. Atomic Git commit tagged `v2.6.3` and pushed to `ssd-backup main --tags`.
+  * **Verification Gate:** 100% of checks pass across mobile TypeScript, backend pytest, linter, and PowerShell scripts.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.3 — end-to-end asset deduplication on mobile and ssd vault"` + `git tag v2.6.3`
+
 
 
 
