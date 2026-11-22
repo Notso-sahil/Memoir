@@ -251,6 +251,27 @@ export async function getTimelineAssets(limit: number = 100, offset: number = 0)
 }
 
 /**
+ * Returns strictly verified SSD private vault assets for the user's private folder.
+ * Invariant: Only assets that have actually been transferred to the SSD
+ * (sync_state is SYNCED_BOTH or ARCHIVED_SERVER_ONLY, and server_asset_id is not null).
+ */
+export async function getPrivateVaultAssets(
+  limit: number = 200,
+  offset: number = 0
+): Promise<LocalAssetLedgerRow[]> {
+  const db = await getClientDatabase();
+  return await db.getAllAsync<LocalAssetLedgerRow>(
+    `SELECT * FROM local_asset_ledger
+     WHERE sync_state IN ('SYNCED_BOTH', 'ARCHIVED_SERVER_ONLY')
+       AND server_asset_id IS NOT NULL
+       AND sync_state != 'SERVER_TRASHED'
+     ORDER BY captured_at DESC
+     LIMIT ? OFFSET ?;`,
+    [limit, offset]
+  );
+}
+
+/**
  * Counts assets grouped by sync_state.
  */
 export async function countAssetsByState(): Promise<Record<SyncState, number>> {
