@@ -305,6 +305,61 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     }
   };
 
+  // Direct Transfer of Selected Photos to SSD Vault
+  const handleTransferSelectedPhotos = async () => {
+    if (selectedIds.size === 0) return;
+    if (!serverBaseUrl || !token || !deviceId) {
+      if (onNavigateSync) {
+        onNavigateSync();
+      } else {
+        Alert.alert('Vault Offline', 'Please connect to your Memoir SSD vault to transfer photos.');
+      }
+      return;
+    }
+
+    const targets = assets.filter((a) => selectedIds.has(a.device_asset_id));
+    const needTransfer = targets.filter(
+      (a) => a.sync_state !== 'SYNCED_BOTH' && a.sync_state !== 'ARCHIVED_SERVER_ONLY'
+    );
+
+    if (needTransfer.length === 0) {
+      Alert.alert('Already on SSD', 'All selected photos are already backed up to your SSD vault.');
+      return;
+    }
+
+    for (const item of needTransfer) {
+      await setManualOverride(item.device_asset_id, 'FORCE_INCLUDE');
+    }
+
+    setIsSyncing(true);
+    setSyncMessage(`Transferring ${needTransfer.length} photo(s) to SSD vault...`);
+
+    try {
+      const osType: DeviceOS = Platform.OS === 'ios' ? 'IOS' : 'ANDROID';
+      const summary = await runFullSync(
+        serverBaseUrl,
+        token,
+        deviceId,
+        osType,
+        (progress) => {
+          setSyncMessage(progress.statusMessage || `Transferring ${progress.currentFilename}...`);
+        }
+      );
+      setSyncMessage(null);
+      setSelectedIds(new Set());
+      await loadAssets();
+      Alert.alert(
+        'Transfer Complete! 🎉',
+        `Successfully transferred ${summary.syncedCount} photo(s) to your SSD vault.`
+      );
+    } catch (err: any) {
+      setSyncMessage(null);
+      Alert.alert('Transfer Interrupted', err?.message || 'Could not transfer photos to SSD.');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const handleIncludeSelected = async () => {
     for (const id of selectedIds) {
       await setManualOverride(id, 'FORCE_INCLUDE');
@@ -371,6 +426,22 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           </TouchableOpacity>
           <Text style={styles.selectionCount}>{selectedIds.size} selected</Text>
           <View style={styles.selectionActions}>
+            {/* Direct Transfer Selected Photos to SSD Button */}
+            <TouchableOpacity
+              style={[styles.actionButtonTransfer, isSyncing && styles.buttonDisabled]}
+              onPress={handleTransferSelectedPhotos}
+              disabled={isSyncing}
+            >
+              {isSyncing ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <View style={styles.downloadRow}>
+                  <Text style={styles.downloadIcon}>⬆️</Text>
+                  <Text style={styles.actionButtonText}>Transfer</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={[styles.actionButtonDownload, isDownloading && styles.buttonDisabled]}
               onPress={handleBatchDownload}
@@ -381,7 +452,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               ) : (
                 <View style={styles.downloadRow}>
                   <Text style={styles.downloadIcon}>⬇️</Text>
-                  <Text style={styles.actionButtonText}>Download</Text>
+                  <Text style={styles.actionButtonText}>Save</Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -449,6 +520,40 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           <View style={styles.modalSheet}>
             <View style={styles.modalSheetHandle} />
             <Text style={styles.modalSheetTitle}>{selectedIds.size} Photo(s) Selected</Text>
+
+            {/* Direct Transfer Selected to SSD */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleTransferSelectedPhotos();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>⬆️</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={styles.modalOptionTitle}>Transfer to SSD Vault</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Archive selected photos to your home SSD immediately
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Save to Device Gallery */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleBatchDownload();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>⬇️</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={styles.modalOptionTitle}>Save to Device Gallery</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Download originals to phone photo library
+                </Text>
+              </View>
+            </TouchableOpacity>
 
             {/* Force Include in Backup */}
             <TouchableOpacity
@@ -736,6 +841,13 @@ const styles = StyleSheet.create({
   selectionActions: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  actionButtonTransfer: {
+    backgroundColor: '#2b8a3e',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 6,
   },
   actionButtonDownload: {
     backgroundColor: '#1971c2',
