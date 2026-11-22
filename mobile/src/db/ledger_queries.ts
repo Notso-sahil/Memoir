@@ -345,16 +345,16 @@ export interface UserMediaStats {
 export async function getUserMediaStats(): Promise<UserMediaStats> {
   const db = await getClientDatabase();
   const photoRow = await db.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) as count FROM local_asset_ledger WHERE media_type = 'PHOTO' AND sync_state != 'SERVER_TRASHED';"
+    "SELECT COUNT(*) as count FROM local_asset_ledger WHERE media_type = 'PHOTO' AND sync_state IN ('SYNCED_BOTH', 'ARCHIVED_SERVER_ONLY') AND server_asset_id IS NOT NULL;"
   );
   const videoRow = await db.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) as count FROM local_asset_ledger WHERE media_type = 'VIDEO' AND sync_state != 'SERVER_TRASHED';"
+    "SELECT COUNT(*) as count FROM local_asset_ledger WHERE media_type = 'VIDEO' AND sync_state IN ('SYNCED_BOTH', 'ARCHIVED_SERVER_ONLY') AND server_asset_id IS NOT NULL;"
   );
   const sizeRow = await db.getFirstAsync<{ total_size: number }>(
-    "SELECT SUM(file_size_bytes) as total_size FROM local_asset_ledger WHERE sync_state IN ('SYNCED_BOTH', 'ARCHIVED_SERVER_ONLY');"
+    "SELECT SUM(file_size_bytes) as total_size FROM local_asset_ledger WHERE sync_state IN ('SYNCED_BOTH', 'ARCHIVED_SERVER_ONLY') AND server_asset_id IS NOT NULL;"
   );
   const sharedRow = await db.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) as count FROM local_asset_ledger WHERE is_shared = 1 AND sync_state != 'SERVER_TRASHED';"
+    "SELECT COUNT(*) as count FROM local_asset_ledger WHERE is_shared = 1 AND sync_state IN ('SYNCED_BOTH', 'ARCHIVED_SERVER_ONLY') AND server_asset_id IS NOT NULL;"
   );
 
   return {
