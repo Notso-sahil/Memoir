@@ -850,6 +850,65 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.4.0 — ios ui polish, private vault invariant, overflow action sheet, and account suite"` + `git tag v2.4.0`
 
+---
+
+## PHASE 20: iOS 18 Gallery UI Aesthetic, Extension-Safe Downloader, Individual Photo Transfer, Unsharing & SSD Trash Suite (v2.5.0)
+
+- [x] **Step 20.1: Downloader File Extension Resolution & Filename Sanitization**
+  * **Files:** `mobile/src/services/media_downloader.ts`, `mobile/src/screens/SharedAlbumScreen.tsx`
+  * **Action:**
+    1. Resolve file extensions explicitly (`.jpg` / `.mp4`) before passing to `MediaLibrary.saveToLibraryAsync()`, eliminating crashes on iOS/Android.
+    2. Give synthetic shared album rows valid media filenames with extensions.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "fix(step-20.1): enforce extension resolution and filename sanitization in media_downloader.ts"` and `git commit -m "fix(step-20.1b): assign explicit image extensions to shared album items"`
+
+- [x] **Step 20.2: Vault Statistics SSD Scoping Fix**
+  * **Files:** `mobile/src/db/ledger_queries.ts`
+  * **Action:** Update `getUserMediaStats()` so photo/video/size metrics strictly count verified media on SSD (`sync_state IN ('SYNCED_BOTH', 'ARCHIVED_SERVER_ONLY') AND server_asset_id IS NOT NULL`).
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "fix(step-20.2): scope vault statistics strictly to verified ssd media"`
+
+- [x] **Step 20.3: Direct Individual Photo Transfer to SSD in Timeline**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:**
+    1. Implement `handleTransferSelectedPhotos()` in `TimelineScreen.tsx`.
+    2. Add direct `[⬆️ Transfer]` action button in multi-select bar and in `•••` overflow menu.
+    3. Allows transferring individual selected photos without requiring full album transfer.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-20.3): add direct individual photo transfer to ssd in TimelineScreen.tsx"`
+
+- [x] **Step 20.4: Family Shared Album Unsharing & Native Share Suite**
+  * **Files:** `mobile/src/screens/SharedAlbumScreen.tsx`, `mobile/app.json`, `mobile/package.json`
+  * **Action:**
+    1. Add `handleBatchUnshare()` in `SharedAlbumScreen.tsx` with `🚫 Remove from Shared Album` option in overflow menu.
+    2. Install `expo-sharing` plugin for native OS sharing.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-20.4): add remove from shared album option in SharedAlbumScreen.tsx"` and `git commit -m "feat(step-20.4b): add expo-sharing plugin config in app.json"`
+
+- [x] **Step 20.5: SSD Recently Deleted (Trash) Backend & Frontend Suite**
+  * **Files:** `backend/app/schemas.py`, `backend/app/routers/media.py`, `mobile/src/types/contracts.ts`, `mobile/src/services/shared_album_api.ts`, `mobile/src/screens/TrashScreen.tsx`, `mobile/src/screens/AlbumsRuleScreen.tsx`, `mobile/src/screens/ProfileScreen.tsx`, `mobile/App.tsx`
+  * **Action:**
+    1. Implement `GET /api/v1/media/trash` and `DELETE /api/v1/media/{asset_id}/permanent` in FastAPI.
+    2. Build `TrashScreen.tsx` with 30-day countdown pills, batch restore, and permanent purge.
+    3. Wire navigation in `AlbumsRuleScreen.tsx`, `ProfileScreen.tsx`, and `App.tsx`.
+  * **Verification Gate:** `pytest backend/tests/ -v` and `npx tsc --noEmit` pass with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-20.5c): create TrashScreen for recently deleted ssd media"` and related atomic commits.
+
+- [x] **Step 20.6: Apple Photos (iOS 18) Gallery Aesthetic & Tile Cleanliness**
+  * **Files:** `mobile/src/components/AssetGridTile.tsx`, `mobile/src/screens/MediaViewerModal.tsx`, `mobile/src/screens/TimelineScreen.tsx`, `mobile/src/screens/PrivateFolderScreen.tsx`, `mobile/src/screens/SharedAlbumScreen.tsx`
+  * **Action:**
+    1. Redesign `MediaViewerModal.tsx` with iOS 18 header (Back, Date/Time pill, `•••`) and 4-action bottom toolbar (Share, Save, Info, Trash).
+    2. Remove ugly white `✕` exclusion badge from `AssetGridTile.tsx` for pristine borderless thumbnails.
+    3. Apply uniform 1.5px edge-to-edge square grids across Timeline, Private, Shared, and Trash screens.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-20.6a): redesign MediaViewerModal with ios 18 toolbar and native sharing"` and related atomic commits.
+
+- [x] **Step 20.7: Full-System Verification & v2.5.0 Release Tag**
+  * **Action:** Full test suite execution (`pytest`, `npx tsc --noEmit`, `ruff check`, `compileall`, PowerShell AST check), clean working tree, tag `v2.5.0`, push to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.5.0 — ios 18 gallery aesthetic, downloader extension fix, photo transfer, and trash suite"` + `git tag v2.5.0`
+
+
 
 
 
