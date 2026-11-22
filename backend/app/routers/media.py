@@ -21,6 +21,8 @@ from app.schemas import (
     TimelineItem,
     TimelineResponse,
     TokenPayload,
+    TrashedMediaItem,
+    TrashedMediaResponse,
 )
 
 logger = logging.getLogger("memoir.media_routes")
@@ -384,3 +386,106 @@ async def restore_media(
 
     logger.info("Asset %s restored from .trash folder by user %s.", asset_id, user_id)
     return RestoreMediaResponse(status="RESTORED", asset_id=asset_id)
+
+
+@router.get("/trash", response_model=TrashedMediaResponse)
+async def get_trashed_media(
+    current_user: CurrentUser,
+) -> TrashedMediaResponse:
+    """Returns all media assets in the SSD .trash folder for the current user."""
+    user_id = current_user.sub
+    now = datetime.now(UTC)
+
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT id, media_type, captured_at, duration_seconds, thumbhash, trashed_at, trash_expires_at
+            FROM media_assets
+            WHERE user_id = ? AND is_trashed = 1
+            ORDER BY trashed_at DESC;
+            """,
+            (user_id,),
+        )
+        rows = cursor.fetchall()
+
+    items = []
+    for r in rows:
+        trashed_at = r["trashed_at"] or now.isoformat()
+        expires_at = r["trash_expires_at"] or (now + timedelta(days=30)).isoformat()
+        try:
+            exp_dt = datetime.fromisoformat(expires_at)
+            days_left = max(0, (exp_dt - now).days)
+        except (ValueError, TypeError):
+            days_left = 30
+
+        items.append(
+            TrashedMediaItem(
+                id=r["id"],
+                media_type=MediaType(r["media_type"]),
+                captured_at=r["captured_at"],
+                duration_seconds=r["duration_seconds"] or 0.0,
+                thumbhash=r["thumbhash"],
+                trashed_at=trashed_at,
+                trash_expires_at=expires_at,
+                days_remaining=days_left,
+            )
+        )
+
+    return TrashedMediaResponse(items=items)
+
+
+@router.delete("/{asset_id}/permanent")
+async def permanently_delete_media(
+    asset_id: str,
+    current_user: CurrentUser,
+    confirm_permanent_intent: bool = Query(default=False),
+) -> dict:
+    """
+    Permanently and irreversibly purges a trashed asset from physical disk and database.
+    Requires explicit confirmation intent.
+    """
+    if not confirm_permanent_intent:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error_code": "PERMANENT_INTENT_REQUIRED",
+                "message": "Permanent deletion requires confirm_permanent_intent=true.",
+                "recoverable": False,
+            },
+        )
+
+    settings = get_settings()
+    user_id = current_user.sub
+
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT disk_rel_path, is_trashed, user_id FROM media_assets WHERE id = ?;",
+            (asset_id,),
+        )
+        row = cursor.fetchone()
+
+        if not row:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"error_code": "ASSET_NOT_FOUND", "message": "Asset not found.", "recoverable": False},
+            )
+
+        disk_rel = row["disk_rel_path"]
+        trash_file = settings.TRASH_DIR / f"{asset_id}_{Path(disk_rel).name}"
+        active_file = settings.SSD_ROOT / disk_rel
+
+        # Physically remove files
+        if trash_file.exists():
+            trash_file.unlink(missing_ok=True)
+        if active_file.exists():
+            active_file.unlink(missing_ok=True)
+
+        # Delete database references
+        cursor.execute("DELETE FROM shared_album_items WHERE media_asset_id = ?;", (asset_id,))
+        cursor.execute("DELETE FROM media_assets WHERE id = ?;", (asset_id,))
+        conn.commit()
+
+    logger.warning("Asset %s permanently purged from disk and database by user %s.", asset_id, user_id)
+    return {"status": "PERMANENTLY_DELETED", "asset_id": asset_id}
