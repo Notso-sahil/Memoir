@@ -52,7 +52,8 @@ interface PrivateFolderScreenProps {
 
 const { width } = Dimensions.get('window');
 const COLUMN_COUNT = 3;
-const TILE_SIZE = width / COLUMN_COUNT;
+const GAP = 1.5;
+const TILE_SIZE = (width - (COLUMN_COUNT - 1) * GAP) / COLUMN_COUNT;
 
 export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
   serverBaseUrl,
@@ -677,8 +678,10 @@ const styles = StyleSheet.create({
   tile: {
     width: TILE_SIZE,
     height: TILE_SIZE,
-    padding: 1,
+    marginRight: GAP,
+    marginBottom: GAP,
     position: 'relative',
+    backgroundColor: '#0a0e14',
   },
   tileSelected: {
     opacity: 0.85,
