@@ -419,52 +419,14 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           <TouchableOpacity onPress={handleDeselectAll} style={styles.selectionCancel}>
             <Text style={styles.cancelText}>✕</Text>
           </TouchableOpacity>
+          <Text style={styles.selectionCount} numberOfLines={1}>
+            {selectedIds.size} {selectedIds.size === 1 ? 'photo' : 'photos'} selected
+          </Text>
           <TouchableOpacity onPress={handleSelectAll} style={styles.actionPillSelectAll}>
             <Text style={styles.actionPillSelectAllText}>
               {isAllSelected ? 'Deselect All' : 'Select All'}
             </Text>
           </TouchableOpacity>
-          <Text style={styles.selectionCount}>{selectedIds.size} selected</Text>
-          <View style={styles.selectionActions}>
-            {/* Direct Transfer Selected Photos to SSD Button */}
-            <TouchableOpacity
-              style={[styles.actionButtonTransfer, isSyncing && styles.buttonDisabled]}
-              onPress={handleTransferSelectedPhotos}
-              disabled={isSyncing}
-            >
-              {isSyncing ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <View style={styles.downloadRow}>
-                  <Text style={styles.downloadIcon}>⬆️</Text>
-                  <Text style={styles.actionButtonText}>Transfer</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.actionButtonDownload, isDownloading && styles.buttonDisabled]}
-              onPress={handleBatchDownload}
-              disabled={isDownloading}
-            >
-              {isDownloading ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <View style={styles.downloadRow}>
-                  <Text style={styles.downloadIcon}>⬇️</Text>
-                  <Text style={styles.actionButtonText}>Save</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            {/* Overflow Options Button (...) */}
-            <TouchableOpacity
-              style={styles.moreButton}
-              onPress={() => setIsOverflowMenuOpen(true)}
-            >
-              <Text style={styles.moreButtonText}>•••</Text>
-            </TouchableOpacity>
-          </View>
         </View>
       ) : (
         <View style={styles.appBar}>
@@ -707,6 +669,48 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           onRefresh={handleRefresh}
         />
       )}
+
+      {/* iOS 18 Multi-Select Bottom Action Toolbar */}
+      {isSelectionMode && (
+        <View style={styles.selectionBottomBar}>
+          {/* Transfer to SSD */}
+          <TouchableOpacity
+            style={[styles.bottomActionBtn, isSyncing && styles.buttonDisabled]}
+            onPress={handleTransferSelectedPhotos}
+            disabled={isSyncing}
+          >
+            {isSyncing ? (
+              <ActivityIndicator size="small" color="#51cf66" />
+            ) : (
+              <Text style={styles.bottomActionIcon}>⬆️</Text>
+            )}
+            <Text style={styles.bottomActionLabel}>Transfer to SSD</Text>
+          </TouchableOpacity>
+
+          {/* Save / Download to Photos */}
+          <TouchableOpacity
+            style={[styles.bottomActionBtn, isDownloading && styles.buttonDisabled]}
+            onPress={handleBatchDownload}
+            disabled={isDownloading}
+          >
+            {isDownloading ? (
+              <ActivityIndicator size="small" color="#339af0" />
+            ) : (
+              <Text style={styles.bottomActionIcon}>⬇️</Text>
+            )}
+            <Text style={styles.bottomActionLabel}>Save to Device</Text>
+          </TouchableOpacity>
+
+          {/* More Options (...) */}
+          <TouchableOpacity
+            style={styles.bottomActionBtn}
+            onPress={() => setIsOverflowMenuOpen(true)}
+          >
+            <Text style={styles.bottomActionIcon}>•••</Text>
+            <Text style={styles.bottomActionLabel}>More</Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </SafeAreaView>
   );
 };
@@ -803,17 +807,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   selectionBar: {
-    height: 56,
-    backgroundColor: '#182433',
+    height: 52,
+    backgroundColor: '#121824',
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e3a5f',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#222f44',
   },
   selectionCancel: {
-    padding: 6,
-    marginRight: 6,
+    paddingVertical: 6,
+    paddingRight: 10,
   },
   cancelText: {
     color: '#ffffff',
@@ -821,54 +826,49 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   actionPillSelectAll: {
-    backgroundColor: '#2b303c',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 6,
-    marginRight: 8,
+    backgroundColor: '#23324a',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#324a6e',
   },
   actionPillSelectAllText: {
-    color: '#90caf9',
-    fontSize: 12,
+    color: '#74c0fc',
+    fontSize: 13,
     fontWeight: '700',
   },
   selectionCount: {
     color: '#ffffff',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     flex: 1,
+    marginLeft: 8,
   },
-  selectionActions: {
+  selectionBottomBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-around',
+    backgroundColor: 'rgba(16, 22, 32, 0.96)',
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#253348',
   },
-  actionButtonTransfer: {
-    backgroundColor: '#2b8a3e',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    marginRight: 6,
-  },
-  actionButtonDownload: {
-    backgroundColor: '#1971c2',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    marginRight: 6,
-  },
-  downloadRow: {
-    flexDirection: 'row',
+  bottomActionBtn: {
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 4,
   },
-  downloadIcon: {
-    fontSize: 12,
-    marginRight: 4,
+  bottomActionIcon: {
+    fontSize: 20,
+    marginBottom: 2,
+    color: '#ffffff',
   },
-  moreButton: {
-    backgroundColor: '#2b303c',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
+  bottomActionLabel: {
+    color: '#ced4da',
+    fontSize: 11,
+    fontWeight: '600',
   },
   moreButtonText: {
     color: '#90caf9',
