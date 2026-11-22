@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Dimensions,
   Modal,
   Platform,
@@ -39,6 +40,7 @@ import { downloadBatchAssetsToGallery } from '../services/media_downloader';
 import {
   getMediaPermissions,
   promptFullGalleryAccess,
+  pruneDeletedDeviceAssets,
   runIncrementalMediaScan,
 } from '../services/scanner';
 import { runFullSync } from '../services/sync_engine';
@@ -143,7 +145,41 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   }, [checkPermissions]);
 
   useEffect(() => {
-    loadAssets();
+    let isMounted = true;
+    (async () => {
+      try {
+        await pruneDeletedDeviceAssets();
+      } catch (err: any) {
+        console.warn('Initial gallery prune non-fatal error:', err?.message);
+      }
+      if (isMounted) {
+        await loadAssets();
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [loadAssets]);
+
+  // Reactive pruning: whenever app returns from background (e.g. user deleted photos in Apple Photos)
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', async (nextState) => {
+      if (nextState === 'active') {
+        try {
+          const res = await pruneDeletedDeviceAssets();
+          if (res.purgedCount > 0 || res.archivedCount > 0) {
+            await loadAssets();
+          }
+        } catch (err: any) {
+          console.warn('AppState change prune non-fatal error:', err?.message);
+        }
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
   }, [loadAssets]);
 
   // Direct Vault Sync trigger
@@ -458,21 +494,27 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
       ) : (
         <View style={styles.appBar}>
           <View style={styles.titleRow}>
-            <Text style={styles.appTitle}>Memoir</Text>
+            <Text style={styles.appTitle} numberOfLines={1}>Memoir</Text>
             <View style={[styles.serverDot, serverBaseUrl ? styles.dotOnline : styles.dotOffline]} />
-            <Text style={styles.serverStatusText}>{serverBaseUrl ? 'Vault Online' : 'Offline'}</Text>
+            {windowWidth >= 420 && (
+              <Text style={styles.serverStatusText} numberOfLines={1}>
+                {serverBaseUrl ? 'Vault Online' : 'Offline'}
+              </Text>
+            )}
           </View>
           <View style={styles.topRightActions}>
             <TouchableOpacity
               style={styles.addPhotosNavButton}
               onPress={handlePickPhotos}
               disabled={isPicking}
+              activeOpacity={0.8}
             >
               <Text style={styles.addPhotosNavText}>{isPicking ? '...' : '+ Add'}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.selectNavButton}
               onPress={() => setIsExplicitSelectionMode(true)}
+              activeOpacity={0.8}
             >
               <Text style={styles.selectNavText}>Select</Text>
             </TouchableOpacity>
@@ -758,8 +800,11 @@ const styles = StyleSheet.create({
     borderBottomColor: '#222222',
   },
   titleRow: {
+    flex: 1,
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    marginRight: 8,
   },
   appTitle: {
     fontSize: 22,
@@ -785,6 +830,7 @@ const styles = StyleSheet.create({
     color: '#adb5bd',
   },
   topRightActions: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -1048,23 +1094,27 @@ const styles = StyleSheet.create({
   },
   selectNavButton: {
     backgroundColor: '#1e293b',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 6,
     borderWidth: 1,
     borderColor: '#334155',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   selectNavText: {
-    color: '#ffffff',
+    color: '#38bdf8',
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   addPhotosNavButton: {
     backgroundColor: '#1971c2',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 6,
     marginRight: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   addPhotosNavText: {
     color: '#ffffff',

@@ -1104,6 +1104,51 @@
   * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors; 16/16 backend pytest pass; PowerShell AST OK.
   * **Git Checkpoint:** `git commit -m "feat(step-23.6): remove redundant top account avatars and add responsive tablet/ipad grid layout"`
 
+---
+
+## Phase 24: iOS Responsive Header Zero-Clip & Reactive Gallery Deletion Pruning (v2.6.2)
+
+- [x] **Step 24.1: Responsive Zero-Clip Top Navigation Header in `TimelineScreen.tsx`**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`, `mobile/src/screens/PrivateFolderScreen.tsx`, `mobile/src/screens/SharedAlbumScreen.tsx`
+  * **Action:**
+    1. In `TimelineScreen.tsx`: Updated `titleRow` with `flex: 1, flexShrink: 1, marginRight: 8` and `topRightActions` with `flexShrink: 0`.
+    2. Conditionally hid the text label `"Vault Online"` on phones (`windowWidth < 420`) while showing the glowing status dot `•`, recovering 75px of width and guaranteeing > 100px margin slack on all iPhone screens.
+    3. Standardized `selectNavButton` (`paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#334155'`) and `selectNavText` (`color: '#38bdf8', fontSize: 13, fontWeight: '700'`). Standardized `addPhotosNavButton` (`paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, marginRight: 8`).
+    4. Standardized `headerRight` (`flexShrink: 0`) and `selectNavButton` styling across `PrivateFolderScreen.tsx` and `SharedAlbumScreen.tsx` for unified, non-clipping action bars across all iOS and Android devices.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-24.1): make top navigation header responsive with zero-clip flexbox layout"`
+
+- [x] **Step 24.2: Implement Native Device Gallery Deletion Pruning in `scanner.ts`**
+  * **Files:** `mobile/src/services/scanner.ts`
+  * **Action:**
+    1. Implemented `pruneDeletedDeviceAssets()`: Fetches all native device asset IDs via paginated `MediaLibrary.getAssetsAsync` (1000 items/page).
+    2. Queries `local_asset_ledger` for items with local references (`local_uri IS NOT NULL AND sync_state NOT IN ('ARCHIVED_SERVER_ONLY', 'SERVER_TRASHED')`).
+    3. Compares device IDs and verifies missing candidates individually via `MediaLibrary.getAssetInfoAsync`.
+    4. For confirmed deleted assets:
+       - If `server_asset_id IS NULL` (never backed up to SSD): Physically deletes rows from `upload_chunk_queue` and `local_asset_ledger`.
+       - If `server_asset_id IS NOT NULL` (safely backed up to SSD): Transitions state to `ARCHIVED_SERVER_ONLY` and sets `local_uri = NULL` in strict compliance with Invariant #2 (One-Way Immutable Archive).
+    5. Called `await pruneDeletedDeviceAssets()` automatically at the end of `runIncrementalMediaScan()`.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-24.2): implement native device gallery deletion pruning in scanner.ts"`
+
+- [x] **Step 24.3: Wire Reactive Deletion Pruning on Mount & App Foregrounding**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:**
+    1. Wired `pruneDeletedDeviceAssets()` on initial mount of `TimelineScreen.tsx` so deletions performed while the app was closed are purged immediately.
+    2. Wired React Native `AppState.addEventListener('change')` to run `pruneDeletedDeviceAssets()` whenever the app returns to `'active'` state (e.g. user deleted photos/screenshots in Apple Photos and switched back to Memoir). If any photos were purged, `loadAssets()` re-renders the grid instantly.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-24.3): wire reactive gallery deletion pruning on mount and app foregrounding"`
+
+- [x] **Step 24.4: 2-Pass Verification Protocol & v2.6.2 Release Checkpoint**
+  * **Files:** `TASK_CHECKLIST.md`
+  * **Action:**
+    1. Static syntax, AST & type verification: `cd mobile && npx tsc --noEmit` (0 errors), `backend\.venv\Scripts\ruff.exe check backend/` (0 errors), PowerShell AST parser check on all 9 `scripts/*.ps1` files (all OK).
+    2. Functional verification: `backend\.venv\Scripts\python.exe -m pytest backend/tests/ -v` (16/16 passed).
+    3. Update `TASK_CHECKLIST.md`.
+    4. Atomic Git commit tagged `v2.6.2` and pushed to `ssd-backup main --tags`.
+  * **Verification Gate:** 100% of checks pass across mobile TypeScript, backend pytest, linter, and PowerShell scripts.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.2 — ios responsive header zero-clip and gallery deletion pruning"` + `git tag v2.6.2`
+
 
 
 

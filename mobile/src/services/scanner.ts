@@ -38,6 +38,11 @@ export interface ScanResult {
   archivedServerOnly: number;
 }
 
+export interface PruneResult {
+  purgedCount: number;
+  archivedCount: number;
+}
+
 /**
  * Inspects current media library permissions strictly for photo and video.
  * Traps native AndroidManifest permission exceptions (e.g. in Expo Go sandbox)
@@ -264,6 +269,13 @@ export async function runIncrementalMediaScan(onProgress?: ScanProgressCallback)
     cursor = pagedAssets.endCursor;
   }
 
+  // Prune any assets that were deleted natively from the device gallery
+  try {
+    await pruneDeletedDeviceAssets();
+  } catch (pruneErr: any) {
+    console.warn('Incremental scan pruning non-fatal warning:', pruneErr?.message);
+  }
+
   const counts = await countAssetsByState();
 
   return {
@@ -274,4 +286,106 @@ export async function runIncrementalMediaScan(onProgress?: ScanProgressCallback)
     syncedBoth: counts.SYNCED_BOTH,
     archivedServerOnly: counts.ARCHIVED_SERVER_ONLY,
   };
+}
+
+/**
+ * Prunes assets deleted from device gallery from the local ledger.
+ * - If asset was never synced to SSD vault (server_asset_id IS NULL), physically purges row.
+ * - If asset was synced to SSD vault (server_asset_id IS NOT NULL), transitions to ARCHIVED_SERVER_ONLY
+ *   and sets local_uri = NULL to release local storage in strict adherence to Invariant #2.
+ */
+export async function pruneDeletedDeviceAssets(): Promise<PruneResult> {
+  const perms = await getMediaPermissions();
+  if (!perms.granted) {
+    return { purgedCount: 0, archivedCount: 0 };
+  }
+
+  try {
+    const deviceAssetIds = new Set<string>();
+    let hasNextPage = true;
+    let cursor: string | undefined = undefined;
+    const pageSize = 1000;
+
+    while (hasNextPage) {
+      const paged = await MediaLibrary.getAssetsAsync({
+        first: pageSize,
+        after: cursor,
+        mediaType: [MediaLibrary.MediaType.photo, MediaLibrary.MediaType.video],
+      });
+      for (const asset of paged.assets) {
+        deviceAssetIds.add(asset.id);
+      }
+      hasNextPage = paged.hasNextPage;
+      cursor = paged.endCursor;
+    }
+
+    const db = await getClientDatabase();
+    const candidateRows = await db.getAllAsync<{
+      device_asset_id: string;
+      server_asset_id: string | null;
+      sync_state: string;
+    }>(
+      `SELECT device_asset_id, server_asset_id, sync_state 
+       FROM local_asset_ledger 
+       WHERE local_uri IS NOT NULL 
+         AND sync_state != 'ARCHIVED_SERVER_ONLY' 
+         AND sync_state != 'SERVER_TRASHED';`
+    );
+
+    const missingCandidates = candidateRows.filter(
+      (r) => !deviceAssetIds.has(r.device_asset_id)
+    );
+
+    if (missingCandidates.length === 0) {
+      return { purgedCount: 0, archivedCount: 0 };
+    }
+
+    let purgedCount = 0;
+    let archivedCount = 0;
+
+    for (const candidate of missingCandidates) {
+      let existsNatively = false;
+      try {
+        const info = await MediaLibrary.getAssetInfoAsync(candidate.device_asset_id);
+        if (info && info.id) {
+          existsNatively = true;
+        }
+      } catch {
+        existsNatively = false;
+      }
+
+      if (existsNatively) {
+        continue;
+      }
+
+      if (!candidate.server_asset_id) {
+        // Never synced to SSD: remove completely from client ledger
+        await db.withTransactionAsync(async () => {
+          await db.runAsync(
+            'DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;',
+            [candidate.device_asset_id]
+          );
+          await db.runAsync(
+            'DELETE FROM local_asset_ledger WHERE device_asset_id = ?;',
+            [candidate.device_asset_id]
+          );
+        });
+        purgedCount++;
+      } else {
+        // Already backed up to SSD vault: Transition to ARCHIVED_SERVER_ONLY (Invariant #2)
+        await db.runAsync(
+          `UPDATE local_asset_ledger 
+           SET sync_state = 'ARCHIVED_SERVER_ONLY', local_uri = NULL, updated_at = ? 
+           WHERE device_asset_id = ?;`,
+          [Date.now(), candidate.device_asset_id]
+        );
+        archivedCount++;
+      }
+    }
+
+    return { purgedCount, archivedCount };
+  } catch (err: any) {
+    console.warn('pruneDeletedDeviceAssets error:', err?.message);
+    return { purgedCount: 0, archivedCount: 0 };
+  }
 }
