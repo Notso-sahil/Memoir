@@ -12,7 +12,7 @@
 
 import { FlashList } from '@shopify/flash-list';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,6 +26,7 @@ import {
   View,
 } from 'react-native';
 import { AssetGridTile } from '../components/AssetGridTile';
+import { DragSelectGrid, computeTimelineBounds } from '../components/DragSelectGrid';
 import { UpdateBanner } from '../components/UpdateBanner';
 import { getTimelineAssets, setManualOverride } from '../db/ledger_queries';
 import { pickAndImportPhotosFromGallery } from '../services/image_picker_service';
@@ -96,15 +97,19 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isExplicitSelectionMode, setIsExplicitSelectionMode] = useState(false);
   const [isLimitedAccess, setIsLimitedAccess] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState<string>('');
   const [isOverflowMenuOpen, setIsOverflowMenuOpen] = useState(false);
 
+  const scrollYRef = useRef(0);
+  const flashListRef = useRef<any>(null);
+
   const windowWidth = Dimensions.get('window').width;
   const tileSize = (windowWidth - 3) / 3;
 
-  const isSelectionMode = selectedIds.size > 0;
+  const isSelectionMode = isExplicitSelectionMode || selectedIds.size > 0;
   const isAllSelected = assets.length > 0 && selectedIds.size === assets.length;
 
   // Check gallery permissions (detects if user chose 'Select photos' instead of 'Allow all')
@@ -246,6 +251,11 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     return result;
   }, [assets]);
 
+  // Precompute 2D layout boundaries for drag-to-select
+  const itemBounds = useMemo(() => {
+    return computeTimelineBounds(listData, tileSize, 1.5, 46, windowWidth, 3);
+  }, [listData, tileSize, windowWidth]);
+
   // Selection handlers
   const handleTilePress = (asset: LocalAssetLedgerRow) => {
     if (isSelectionMode) {
@@ -262,7 +272,18 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     }
   };
 
+  const handleTileTapInSelectionMode = (assetId: string) => {
+    const next = new Set(selectedIds);
+    if (next.has(assetId)) {
+      next.delete(assetId);
+    } else {
+      next.add(assetId);
+    }
+    setSelectedIds(next);
+  };
+
   const handleTileLongPress = (asset: LocalAssetLedgerRow) => {
+    setIsExplicitSelectionMode(true);
     const next = new Set(selectedIds);
     next.add(asset.device_asset_id);
     setSelectedIds(next);
@@ -274,6 +295,11 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     } else {
       setSelectedIds(new Set(assets.map((a) => a.device_asset_id)));
     }
+  };
+
+  const handleDeselectAll = () => {
+    setSelectedIds(new Set());
+    setIsExplicitSelectionMode(false);
   };
 
   const handleBatchDownload = async () => {
@@ -376,10 +402,6 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     await loadAssets();
   };
 
-  const handleDeselectAll = () => {
-    setSelectedIds(new Set());
-  };
-
   // Render item for FlashList
   const renderItem = ({ item }: { item: TimelineListItem }) => {
     if (item.type === 'header') {
@@ -420,7 +442,9 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             <Text style={styles.cancelText}>✕</Text>
           </TouchableOpacity>
           <Text style={styles.selectionCount} numberOfLines={1}>
-            {selectedIds.size} {selectedIds.size === 1 ? 'photo' : 'photos'} selected
+            {selectedIds.size === 0
+              ? 'Select Items'
+              : `${selectedIds.size} ${selectedIds.size === 1 ? 'photo' : 'photos'} selected`}
           </Text>
           <TouchableOpacity onPress={handleSelectAll} style={styles.actionPillSelectAll}>
             <Text style={styles.actionPillSelectAllText}>
@@ -436,6 +460,12 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             <Text style={styles.serverStatusText}>{serverBaseUrl ? 'Vault Online' : 'Offline'}</Text>
           </View>
           <View style={styles.topRightActions}>
+            <TouchableOpacity
+              style={styles.selectNavButton}
+              onPress={() => setIsExplicitSelectionMode(true)}
+            >
+              <Text style={styles.selectNavText}>Select</Text>
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.addPhotosNavButton}
               onPress={handlePickPhotos}
@@ -652,26 +682,41 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           </TouchableOpacity>
         </View>
       ) : (
-        <FlashList
-          data={listData}
-          renderItem={renderItem}
-          keyExtractor={(item) => item.id}
-          numColumns={3}
-          getItemType={(item) => item.type}
-          overrideItemLayout={(layout, item) => {
-            if (item.type === 'header') {
-              layout.span = 3;
-            } else {
-              layout.span = 1;
-            }
-          }}
-          refreshing={isRefreshing}
-          onRefresh={handleRefresh}
-        />
+        <DragSelectGrid
+          itemBounds={itemBounds}
+          isSelectionMode={isSelectionMode}
+          selectedIds={selectedIds}
+          onSelectionChange={(newIds) => setSelectedIds(newIds)}
+          onTileTapInSelectionMode={handleTileTapInSelectionMode}
+          scrollYRef={scrollYRef}
+          listRef={flashListRef}
+        >
+          <FlashList
+            ref={flashListRef}
+            data={listData}
+            renderItem={renderItem}
+            keyExtractor={(item) => item.id}
+            numColumns={3}
+            getItemType={(item) => item.type}
+            overrideItemLayout={(layout, item) => {
+              if (item.type === 'header') {
+                layout.span = 3;
+              } else {
+                layout.span = 1;
+              }
+            }}
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            onScroll={(e) => {
+              scrollYRef.current = e.nativeEvent.contentOffset.y;
+            }}
+            scrollEventThrottle={16}
+          />
+        </DragSelectGrid>
       )}
 
       {/* iOS 18 Multi-Select Bottom Action Toolbar */}
-      {isSelectionMode && (
+      {isSelectionMode && selectedIds.size > 0 && (
         <View style={styles.selectionBottomBar}>
           {/* Transfer to SSD */}
           <TouchableOpacity
@@ -1017,6 +1062,20 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 20,
     lineHeight: 20,
+  },
+  selectNavButton: {
+    backgroundColor: '#1e293b',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  selectNavText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
   },
   addPhotosNavButton: {
     backgroundColor: '#1971c2',
