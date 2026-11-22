@@ -90,19 +90,20 @@ async def get_thumbnail(
     current_user: CurrentUser,
     if_none_match: str | None = Header(default=None),
 ) -> Response:
-    """Streams 400px WebP thumbnail with HTTP 304 ETag caching. Allows cross-user access if shared."""
+    """Streams 400px WebP thumbnail with HTTP 304 ETag caching. Allows cross-user access if shared, and owner access even if trashed."""
     settings = get_settings()
 
     with get_db_connection() as conn:
         c = conn.cursor()
         c.execute(
-            "SELECT thumb_rel_path, sha256_hash, user_id, is_shared FROM media_assets WHERE id = ? AND is_trashed = 0;",
+            "SELECT thumb_rel_path, sha256_hash, user_id, is_shared, is_trashed FROM media_assets WHERE id = ?;",
             (asset_id,),
         )
         row = c.fetchone()
 
         if row and row["user_id"] != current_user.sub:
-            if row["is_shared"] != 1:
+            # Other family members can ONLY view if shared AND not in trash
+            if row["is_shared"] != 1 or row["is_trashed"] == 1:
                 row = None
             else:
                 c.execute(
@@ -145,20 +146,20 @@ async def get_original(
     """
     Streams full-resolution photo or 4K video from SSD.
     Supports HTTP 206 Partial Content byte-range requests for instant video scrubbing.
-    Allows cross-user access for assets shared in the shared album.
+    Allows cross-user access for assets shared in the shared album, and owner access to trashed assets.
     """
     settings = get_settings()
 
     with get_db_connection() as conn:
         c = conn.cursor()
         c.execute(
-            "SELECT disk_rel_path, mime_type, original_filename, user_id, is_shared FROM media_assets WHERE id = ? AND is_trashed = 0;",
+            "SELECT disk_rel_path, mime_type, original_filename, user_id, is_shared, is_trashed FROM media_assets WHERE id = ?;",
             (asset_id,),
         )
         row = c.fetchone()
 
         if row and row["user_id"] != current_user.sub:
-            if row["is_shared"] != 1:
+            if row["is_shared"] != 1 or row["is_trashed"] == 1:
                 row = None
             else:
                 c.execute(
@@ -175,6 +176,12 @@ async def get_original(
         )
 
     file_path = settings.SSD_ROOT / row["disk_rel_path"]
+    if row["is_trashed"]:
+        # If asset is currently in .trash folder, resolve from trash directory
+        trash_file = settings.TRASH_DIR / f"{asset_id}_{Path(row['disk_rel_path']).name}"
+        if trash_file.exists():
+            file_path = trash_file
+
     if not file_path.exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

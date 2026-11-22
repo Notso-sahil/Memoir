@@ -1194,6 +1194,44 @@
   * **Verification Gate:** 100% of checks pass across mobile TypeScript, backend pytest, linter, and PowerShell scripts.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.3 — end-to-end asset deduplication on mobile and ssd vault"` + `git tag v2.6.3`
 
+---
+
+## Phase 26: Recently Deleted Preview & Thumbnail Access Fix (v2.6.4)
+
+- [x] **Step 26.1: Allow Owner Access to Trashed Thumbnails & Originals in `media.py`**
+  * **Files:** `backend/app/routers/media.py`
+  * **Action:**
+    1. In `get_thumbnail(asset_id)`: Removed `AND is_trashed = 0` filter so that owners can stream thumbnails of their trashed assets in Recently Deleted. Maintained security isolation: non-owners cannot access trashed items from another user.
+    2. In `get_original(asset_id)`: Allowed owner access when `is_trashed == 1` by resolving the file from `settings.TRASH_DIR / f"{asset_id}_{Path(disk_rel).name}"`.
+  * **Verification Gate:** `ruff check backend/` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-26.1): allow owner access to trashed thumbnails and originals in media.py"`
+
+- [x] **Step 26.2: Add Instant ThumbHash Placeholder & Robust Rendering in `TrashScreen.tsx`**
+  * **Files:** `mobile/src/screens/TrashScreen.tsx`
+  * **Action:**
+    1. Added `placeholder={item.thumbhash ? { thumbhash: item.thumbhash } : undefined}` to `Image` in `renderItem` so trashed tiles render their instant ThumbHash preview blur while the WebP thumbnail loads.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-26.2): add instant thumbhash placeholder in TrashScreen.tsx"`
+
+- [x] **Step 26.3: Automated Regression Tests for Trashed Asset Previews**
+  * **Files:** `backend/tests/test_shared_album.py`
+  * **Action:**
+    1. Added assertions in `test_shared_album_trash_and_restore_workflow` verifying that after an asset is moved to trash:
+       - Owner receives HTTP 200 OK for both `GET /api/v1/media/thumb/{asset_id}` and `GET /api/v1/media/original/{asset_id}`.
+       - Non-owner receives HTTP 404 Not Found.
+  * **Verification Gate:** `pytest backend/tests/ -v` passes with 16/16 tests passing.
+  * **Git Checkpoint:** `git commit -m "test(step-26.3): add automated regression tests for trashed asset previews"`
+
+- [x] **Step 26.4: 2-Pass Verification Protocol & v2.6.4 Release Checkpoint**
+  * **Files:** `TASK_CHECKLIST.md`
+  * **Action:**
+    1. Static AST & type verification: `cd mobile && npx tsc --noEmit` (0 errors), `backend\.venv\Scripts\ruff.exe check backend/` (0 errors), PowerShell AST check on all 9 `scripts/*.ps1` files (all OK).
+    2. Functional verification: `backend\.venv\Scripts\python.exe -m pytest backend/tests/ -v` (16/16 passed).
+    3. Update `TASK_CHECKLIST.md`.
+    4. Atomic Git commit tagged `v2.6.4` and pushed to `ssd-backup main --tags`.
+  * **Verification Gate:** 100% of checks pass across mobile TypeScript, backend pytest, linter, and PowerShell scripts.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.4 — recently deleted preview and thumbnail access fix"` + `git tag v2.6.4`
+
 
 
 

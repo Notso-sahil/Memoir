@@ -177,6 +177,10 @@ def test_shared_album_trash_and_restore_workflow():
         file_path.write_bytes(b"TEST_IMAGE_BYTES_123")
         disk_rel = file_path.relative_to(settings.SSD_ROOT).as_posix()
 
+        thumb_file = settings.THUMBS_DIR / "photo1.webp"
+        thumb_file.write_bytes(b"TEST_WEBP_THUMB_BYTES")
+        thumb_rel = thumb_file.relative_to(settings.SSD_ROOT).as_posix()
+
         asset_id = f"m_{uuid.uuid4()}"
         now_iso = datetime.now(UTC).isoformat()
 
@@ -200,7 +204,7 @@ def test_shared_album_trash_and_restore_workflow():
                     "image/jpeg",
                     len(b"TEST_IMAGE_BYTES_123"),
                     disk_rel,
-                    "",
+                    thumb_rel,
                     "dummy_thumb",
                     now_iso,
                     now_iso,
@@ -238,6 +242,18 @@ def test_shared_album_trash_and_restore_workflow():
             assert row["is_trashed"] == 1
             assert row["trash_expires_at"] is not None
             assert row["server_protection_lock"] == 0
+
+        # Verify Owner can preview thumbnail and original in Recently Deleted even while trashed
+        res_thumb_alice_trashed = client.get(f"/api/v1/media/thumb/{asset_id}", headers=headers_a)
+        assert res_thumb_alice_trashed.status_code == 200
+        res_orig_alice_trashed = client.get(f"/api/v1/media/original/{asset_id}", headers=headers_a)
+        assert res_orig_alice_trashed.status_code == 200
+
+        # Non-owner (Bob) is forbidden from viewing Alice's trashed thumbnail or original
+        res_thumb_bob_trashed = client.get(f"/api/v1/media/thumb/{asset_id}", headers=headers_b)
+        assert res_thumb_bob_trashed.status_code == 404
+        res_orig_bob_trashed = client.get(f"/api/v1/media/original/{asset_id}", headers=headers_b)
+        assert res_orig_bob_trashed.status_code == 404
 
         # Shared album is now empty
         shared_res2 = client.get("/api/v1/shared-album", headers=headers_b)

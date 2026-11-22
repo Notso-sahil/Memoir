@@ -204,6 +204,7 @@ export const TrashScreen: React.FC<TrashScreenProps> = ({
             uri: thumbUrl,
             headers: { Authorization: `Bearer ${token}` },
           }}
+          placeholder={item.thumbhash ? { thumbhash: item.thumbhash } : undefined}
           style={styles.image}
           contentFit="cover"
           transition={150}
