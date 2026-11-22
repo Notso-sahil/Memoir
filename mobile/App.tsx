@@ -37,6 +37,7 @@ import { ProfileScreen } from './src/screens/ProfileScreen';
 import { SharedAlbumScreen } from './src/screens/SharedAlbumScreen';
 import { SyncConsoleScreen } from './src/screens/SyncConsoleScreen';
 import { TimelineScreen } from './src/screens/TimelineScreen';
+import { TrashScreen } from './src/screens/TrashScreen';
 import { discoverMemoirServer } from './src/services/discovery';
 import { requestMediaPermissions, scanAndSyncAlbumRules } from './src/services/scanner';
 import { getMyProfile } from './src/services/users_api';
@@ -44,7 +45,7 @@ import { LocalAssetLedgerRow, UserProfileResponse } from './src/types/contracts'
 
 const SECURE_STORE_DEVICE_ID_KEY = 'memoir_device_id';
 
-type ActiveTab = 'timeline' | 'shared' | 'private' | 'albums' | 'account' | 'sync' | 'network';
+type ActiveTab = 'timeline' | 'shared' | 'private' | 'albums' | 'account' | 'sync' | 'network' | 'trash';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('timeline');
@@ -243,6 +244,7 @@ export default function App() {
             token={token}
             deviceId={deviceId}
             onNavigateSync={() => setActiveTab('sync')}
+            onNavigateTrash={() => setActiveTab('trash')}
           />
         )}
 
@@ -254,6 +256,7 @@ export default function App() {
             onProfileUpdated={(updated) => setUserProfile(updated)}
             onNavigateNetwork={() => setActiveTab('network')}
             onNavigateSync={() => setActiveTab('sync')}
+            onNavigateTrash={() => setActiveTab('trash')}
             onSignOut={async () => {
               setToken('');
               setUserProfile(null);
@@ -261,6 +264,14 @@ export default function App() {
                 await SecureStore.deleteItemAsync(SECURE_STORE_TOKEN_KEY);
               } catch {}
             }}
+          />
+        )}
+
+        {activeTab === 'trash' && (
+          <TrashScreen
+            serverBaseUrl={serverBaseUrl}
+            token={token}
+            onBack={() => setActiveTab('albums')}
           />
         )}
 
