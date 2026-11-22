@@ -41,7 +41,9 @@ interface ProfileScreenProps {
   token: string;
   onProfileUpdated: (updatedProfile: UserProfileResponse) => void;
   onSignOut: () => void;
-  onBack: () => void;
+  onBack?: () => void;
+  onNavigateNetwork?: () => void;
+  onNavigateSync?: () => void;
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
@@ -51,6 +53,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onProfileUpdated,
   onSignOut,
   onBack,
+  onNavigateNetwork,
+  onNavigateSync,
 }) => {
   const [displayName, setDisplayName] = useState(userProfile?.display_name || '');
   const [isSaving, setIsSaving] = useState(false);
@@ -140,10 +144,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       >
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} style={styles.backButton}>
-            <Text style={styles.backButtonText}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Account & Profile</Text>
+          {onBack ? (
+            <TouchableOpacity onPress={onBack} style={styles.backButton}>
+              <Text style={styles.backButtonText}>← Back</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.headerLeftPad} />
+          )}
+          <Text style={styles.headerTitle}>{onBack ? 'Account & Profile' : 'My Account'}</Text>
           <View style={styles.headerSpacer} />
         </View>
 
@@ -245,9 +253,36 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </Text>
           </View>
 
+          {/* Settings & Diagnostics */}
+          {(onNavigateNetwork || onNavigateSync) && (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Settings & Diagnostics</Text>
+              {onNavigateNetwork && (
+                <TouchableOpacity style={styles.menuRow} onPress={onNavigateNetwork}>
+                  <Text style={styles.menuIcon}>🌐</Text>
+                  <View style={styles.menuTextContainer}>
+                    <Text style={styles.menuTitle}>Network & Server Pairing</Text>
+                    <Text style={styles.menuSubtitle}>Auto-discover SSD, manual IP, or QR pairing</Text>
+                  </View>
+                  <Text style={styles.menuArrow}>➔</Text>
+                </TouchableOpacity>
+              )}
+              {onNavigateSync && (
+                <TouchableOpacity style={styles.menuRow} onPress={onNavigateSync}>
+                  <Text style={styles.menuIcon}>⚡</Text>
+                  <View style={styles.menuTextContainer}>
+                    <Text style={styles.menuTitle}>Sync Diagnostics & Free Space</Text>
+                    <Text style={styles.menuSubtitle}>View ledger counts & free up phone storage</Text>
+                  </View>
+                  <Text style={styles.menuArrow}>➔</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
           {/* Sign Out Button */}
-          <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut}>
-            <Text style={styles.signOutButtonText}>Sign Out of Memoir Vault</Text>
+          <TouchableOpacity style={styles.signOutButton} onPress={handleSignOut} activeOpacity={0.8}>
+            <Text style={styles.signOutButtonText}>🚪 Sign Out of Memoir Vault</Text>
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -289,6 +324,38 @@ const styles = StyleSheet.create({
   },
   headerSpacer: {
     width: 50,
+  },
+  headerLeftPad: {
+    width: 50,
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1f1f2e',
+  },
+  menuIcon: {
+    fontSize: 20,
+    marginRight: 12,
+  },
+  menuTextContainer: {
+    flex: 1,
+  },
+  menuTitle: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  menuSubtitle: {
+    color: '#8b8b9e',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  menuArrow: {
+    color: '#6b7280',
+    fontSize: 14,
+    marginLeft: 8,
   },
   content: {
     padding: 16,
