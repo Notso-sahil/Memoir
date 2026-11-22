@@ -62,8 +62,16 @@ export async function downloadSingleAssetToGallery(
   }
 
   const isVideo = asset.media_type === 'VIDEO';
-  const ext = isVideo ? 'mp4' : 'jpg';
-  const safeName = asset.filename || `memoir_${asset.device_asset_id}.${ext}`;
+  const defaultExt = isVideo ? 'mp4' : 'jpg';
+
+  let rawName = (asset.filename || `memoir_${asset.device_asset_id}`).trim();
+  // Sanitize filename to alphanumeric and safe characters
+  rawName = rawName.replace(/[^a-zA-Z0-9_.-]/g, '_');
+
+  // Verify extension presence: check if name ends with a known media extension
+  const hasValidExtension = /\.(jpg|jpeg|png|heic|mp4|mov|webp|m4v)$/i.test(rawName);
+  const safeName = hasValidExtension ? rawName : `${rawName}.${defaultExt}`;
+
   const cacheDir = FileSystem.cacheDirectory || '';
   const tempFileUri = `${cacheDir}download_${Date.now()}_${safeName}`;
 
