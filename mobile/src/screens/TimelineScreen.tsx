@@ -102,7 +102,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const [isOverflowMenuOpen, setIsOverflowMenuOpen] = useState(false);
 
   const windowWidth = Dimensions.get('window').width;
-  const tileSize = Math.floor((windowWidth - 4) / 3);
+  const tileSize = (windowWidth - 3) / 3;
 
   const isSelectionMode = selectedIds.size > 0;
   const isAllSelected = assets.length > 0 && selectedIds.size === assets.length;
