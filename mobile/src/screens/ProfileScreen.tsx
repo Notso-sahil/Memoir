@@ -44,6 +44,7 @@ interface ProfileScreenProps {
   onBack?: () => void;
   onNavigateNetwork?: () => void;
   onNavigateSync?: () => void;
+  onNavigateTrash?: () => void;
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
@@ -55,6 +56,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onBack,
   onNavigateNetwork,
   onNavigateSync,
+  onNavigateTrash,
 }) => {
   const [displayName, setDisplayName] = useState(userProfile?.display_name || '');
   const [isSaving, setIsSaving] = useState(false);
@@ -254,7 +256,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </View>
 
           {/* Settings & Diagnostics */}
-          {(onNavigateNetwork || onNavigateSync) && (
+          {(onNavigateNetwork || onNavigateSync || onNavigateTrash) && (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Settings & Diagnostics</Text>
               {onNavigateNetwork && (
@@ -273,6 +275,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <View style={styles.menuTextContainer}>
                     <Text style={styles.menuTitle}>Sync Diagnostics & Free Space</Text>
                     <Text style={styles.menuSubtitle}>View ledger counts & free up phone storage</Text>
+                  </View>
+                  <Text style={styles.menuArrow}>➔</Text>
+                </TouchableOpacity>
+              )}
+              {onNavigateTrash && (
+                <TouchableOpacity style={styles.menuRow} onPress={onNavigateTrash}>
+                  <Text style={styles.menuIcon}>🗑️</Text>
+                  <View style={styles.menuTextContainer}>
+                    <Text style={styles.menuTitle}>Recently Deleted (SSD Trash)</Text>
+                    <Text style={styles.menuSubtitle}>View, recover, or permanently purge 30-day trash</Text>
                   </View>
                   <Text style={styles.menuArrow}>➔</Text>
                 </TouchableOpacity>
