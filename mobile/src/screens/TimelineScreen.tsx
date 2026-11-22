@@ -17,6 +17,7 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Modal,
   Platform,
   SafeAreaView,
   StyleSheet,
@@ -98,6 +99,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const [isLimitedAccess, setIsLimitedAccess] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState<string>('');
+  const [isOverflowMenuOpen, setIsOverflowMenuOpen] = useState(false);
 
   const windowWidth = Dimensions.get('window').width;
   const tileSize = Math.floor((windowWidth - 4) / 3);
@@ -383,11 +385,13 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 </View>
               )}
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionButtonInclude} onPress={handleIncludeSelected}>
-              <Text style={styles.actionButtonText}>+ Include</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.actionButtonExclude} onPress={handleExcludeSelected}>
-              <Text style={styles.actionButtonText}>- Exclude</Text>
+
+            {/* Overflow Options Button (...) */}
+            <TouchableOpacity
+              style={styles.moreButton}
+              onPress={() => setIsOverflowMenuOpen(true)}
+            >
+              <Text style={styles.moreButtonText}>•••</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -429,6 +433,67 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           </View>
         </View>
       )}
+
+      {/* Overflow Action Sheet Modal */}
+      <Modal
+        visible={isOverflowMenuOpen}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsOverflowMenuOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setIsOverflowMenuOpen(false)}
+        >
+          <View style={styles.modalSheet}>
+            <View style={styles.modalSheetHandle} />
+            <Text style={styles.modalSheetTitle}>{selectedIds.size} Photo(s) Selected</Text>
+
+            {/* Force Include in Backup */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleIncludeSelected();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>📥</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={styles.modalOptionTitle}>Include in Backup Queue</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Force queue selected items to transfer to SSD vault
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Force Exclude from Backup */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleExcludeSelected();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>🚫</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={styles.modalOptionTitle}>Exclude from Backup</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Keep selected items strictly on device only
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Cancel Button */}
+            <TouchableOpacity
+              style={styles.modalCancelButton}
+              onPress={() => setIsOverflowMenuOpen(false)}
+            >
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Limited Gallery Access Banner */}
       {isLimitedAccess && (
@@ -686,6 +751,85 @@ const styles = StyleSheet.create({
   downloadIcon: {
     fontSize: 12,
     marginRight: 4,
+  },
+  moreButton: {
+    backgroundColor: '#2b303c',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  moreButtonText: {
+    color: '#90caf9',
+    fontSize: 13,
+    fontWeight: 'bold',
+    letterSpacing: 1,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: '#181b24',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    borderTopWidth: 1,
+    borderTopColor: '#2b303c',
+  },
+  modalSheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#495057',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  modalSheetTitle: {
+    color: '#adb5bd',
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 12,
+  },
+  modalOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#252936',
+  },
+  modalOptionIcon: {
+    fontSize: 22,
+    marginRight: 14,
+  },
+  modalOptionTextContainer: {
+    flex: 1,
+  },
+  modalOptionTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  modalOptionSubtitle: {
+    color: '#868e96',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  modalCancelButton: {
+    marginTop: 14,
+    paddingVertical: 13,
+    borderRadius: 10,
+    backgroundColor: '#252936',
+    alignItems: 'center',
+  },
+  modalCancelText: {
+    color: '#ced4da',
+    fontSize: 15,
+    fontWeight: '600',
   },
   downloadProgressBanner: {
     backgroundColor: '#0c2d48',
