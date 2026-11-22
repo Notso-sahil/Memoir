@@ -801,6 +801,55 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.3.0 — swipeable gallery pager, downward-arrow download, and select all suite"` + `git tag v2.3.0`
 
+---
+
+## PHASE 19: iOS UI Polish, Private Vault Invariant, Overflow Action Sheet & First-Class Account / Sign-Out Suite (v2.4.0)
+
+- [x] **Step 19.1: Private Vault Ledger Invariant Query (`mobile/src/db/ledger_queries.ts`)**
+  * **Files:** `mobile/src/db/ledger_queries.ts`
+  * **Action:** Implement `getPrivateVaultAssets()` strictly filtering for `sync_state IN ('SYNCED_BOTH', 'ARCHIVED_SERVER_ONLY')` and `server_asset_id IS NOT NULL`.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-19.1): add getPrivateVaultAssets query for verified ssd media"`
+
+- [x] **Step 19.2: PrivateFolderScreen Overhaul (`mobile/src/screens/PrivateFolderScreen.tsx`)**
+  * **Files:** `mobile/src/screens/PrivateFolderScreen.tsx`
+  * **Action:**
+    1. Load only verified vault assets via `getPrivateVaultAssets()`, eliminating false-positive display of un-synced device photos.
+    2. Simplify multi-select bar to `[✕]`, `[Select All]`, `[⬇️ Download]`, and `[•••]` (More).
+    3. Add overflow action sheet modal with `👥 Share with Family`, `🗑️ Move to SSD Trash`, and `✕ Cancel`.
+    4. Provide actionable empty state directing users to selective album transfer if 0 items are on SSD.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-19.2): enforce vault invariant and add overflow menu in PrivateFolderScreen.tsx"`
+
+- [x] **Step 19.3: SharedAlbumScreen & TimelineScreen Overflow Menu**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`, `mobile/src/screens/SharedAlbumScreen.tsx`
+  * **Action:**
+    1. Add `•••` overflow menu in `TimelineScreen.tsx` housing `+ Include in Backup` and `- Exclude from Backup`.
+    2. Add `•••` overflow menu in `SharedAlbumScreen.tsx` housing `🗑️ Move to SSD Trash`.
+    3. Guarantees zero horizontal bar overflow across all mobile screen sizes.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-19.3a): add overflow menu to TimelineScreen.tsx multi-select bar"` and `git commit -m "feat(step-19.3b): add overflow menu to SharedAlbumScreen.tsx multi-select bar"`
+
+- [x] **Step 19.4: First-Class Account Tab & Redundant Sync Cleanup**
+  * **Files:** `mobile/src/screens/ProfileScreen.tsx`, `mobile/App.tsx`
+  * **Action:**
+    1. Replace legacy `Sync` tab in bottom navigation with first-class `Account` (👤) tab.
+    2. Upgrade bottom bar to clean 5-tab layout (`Photos`, `Shared`, `Private`, `Albums`, `Account`).
+    3. Support full-tab rendering in `ProfileScreen.tsx` with user details, SSD folder path, sub-settings navigation, and a prominent red `Sign Out of Memoir Vault` button with confirmation dialog.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-19.4a): add sub-settings navigation and primary-tab mode to ProfileScreen.tsx"` and `git commit -m "feat(step-19.4b): upgrade bottom navigation to 5-tab bar with dedicated Account tab"`
+
+- [x] **Step 19.5: Header Clipping Fixes & Navigation Polish**
+  * **Files:** `mobile/src/screens/AlbumsRuleScreen.tsx`
+  * **Action:** Remove redundant `← Back` button when loaded from the bottom tab bar and use responsive flex layout so `🔄 Rescan` never truncates.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-19.5): fix header clipping and add styled rescan button in AlbumsRuleScreen.tsx"`
+
+- [x] **Step 19.6: Full-System Verification & v2.4.0 Release Tag**
+  * **Action:** Full test suite execution (`pytest`, `npx tsc --noEmit`, `ruff check`, `compileall`, PowerShell AST check), clean working tree, tag `v2.4.0`, push to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.4.0 — ios ui polish, private vault invariant, overflow action sheet, and account suite"` + `git tag v2.4.0`
+
 
 
 
