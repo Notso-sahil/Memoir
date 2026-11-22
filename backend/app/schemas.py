@@ -291,3 +291,21 @@ class RestoreMediaResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
     status: str
     asset_id: str
+
+
+# Trashed Media Schemas
+class TrashedMediaItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str
+    media_type: MediaType
+    captured_at: str
+    duration_seconds: float = 0.0
+    thumbhash: str
+    trashed_at: str
+    trash_expires_at: str
+    days_remaining: int
+
+
+class TrashedMediaResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    items: list[TrashedMediaItem]
