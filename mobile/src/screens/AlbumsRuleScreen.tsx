@@ -199,7 +199,14 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({
             <Text style={styles.backButtonText}>← Back</Text>
           </TouchableOpacity>
         )}
-        <Text style={styles.headerTitle}>Album Vault Transfer</Text>
+        <View style={styles.headerTitleContainer}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            Albums Transfer
+          </Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            Choose albums to back up to SSD
+          </Text>
+        </View>
         <TouchableOpacity
           onPress={handleRescan}
           style={styles.rescanButton}
@@ -208,7 +215,10 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({
           {isRescanning ? (
             <ActivityIndicator size="small" color="#4dabf7" />
           ) : (
-            <Text style={styles.rescanButtonText}>Rescan</Text>
+            <View style={styles.rescanRow}>
+              <Text style={styles.rescanIcon}>🔄</Text>
+              <Text style={styles.rescanButtonText}>Rescan</Text>
+            </View>
           )}
         </TouchableOpacity>
       </View>
@@ -286,18 +296,41 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
+  headerTitleContainer: {
+    flex: 1,
+    marginRight: 10,
+  },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 20,
+    fontWeight: '800',
     color: '#ffffff',
+    letterSpacing: 0.3,
+  },
+  headerSubtitle: {
+    fontSize: 11,
+    color: '#8b8b9e',
+    marginTop: 2,
   },
   rescanButton: {
-    padding: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: '#162235',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#1971c2',
+  },
+  rescanRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  rescanIcon: {
+    fontSize: 12,
+    marginRight: 4,
   },
   rescanButtonText: {
-    color: '#4dabf7',
-    fontSize: 14,
-    fontWeight: '600',
+    color: '#74c0fc',
+    fontSize: 13,
+    fontWeight: '700',
   },
   transferProgressCard: {
     flexDirection: 'row',
