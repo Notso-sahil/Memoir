@@ -322,40 +322,14 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           <TouchableOpacity onPress={handleCancelSelection} style={styles.cancelButton}>
             <Text style={styles.cancelButtonText}>✕</Text>
           </TouchableOpacity>
-          <Text style={styles.selectionCount}>{selectedIds.size} selected</Text>
-
-          <View style={styles.selectionActions}>
-            {/* Select All Toggle Button */}
-            <TouchableOpacity onPress={handleSelectAll} style={styles.actionPillSelectAll}>
-              <Text style={styles.actionPillText}>
-                {isAllSelected ? 'Deselect All' : 'Select All'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Downward Arrow Batch Download */}
-            <TouchableOpacity
-              onPress={handleBatchDownload}
-              style={[styles.actionPill, styles.downloadPill]}
-              disabled={isDownloading}
-            >
-              {isDownloading ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <View style={styles.downloadRow}>
-                  <Text style={styles.downloadIcon}>⬇️</Text>
-                  <Text style={styles.actionPillText}>Download</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            {/* More Options Overflow Button (...) */}
-            <TouchableOpacity
-              onPress={() => setIsOverflowMenuOpen(true)}
-              style={[styles.actionPill, styles.morePill]}
-            >
-              <Text style={styles.morePillText}>•••</Text>
-            </TouchableOpacity>
-          </View>
+          <Text style={styles.selectionCount} numberOfLines={1}>
+            {selectedIds.size} {selectedIds.size === 1 ? 'memory' : 'memories'} selected
+          </Text>
+          <TouchableOpacity onPress={handleSelectAll} style={styles.actionPillSelectAll}>
+            <Text style={styles.actionPillSelectAllText}>
+              {isAllSelected ? 'Deselect All' : 'Select All'}
+            </Text>
+          </TouchableOpacity>
         </View>
       ) : (
         <View style={styles.header}>
@@ -496,6 +470,43 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           }
         />
       )}
+
+      {/* iOS 18 Multi-Select Bottom Action Toolbar */}
+      {isSelectionMode && (
+        <View style={styles.selectionBottomBar}>
+          {/* Save / Download to Photos */}
+          <TouchableOpacity
+            style={[styles.bottomActionBtn, isDownloading && styles.buttonDisabled]}
+            onPress={handleBatchDownload}
+            disabled={isDownloading}
+          >
+            {isDownloading ? (
+              <ActivityIndicator size="small" color="#339af0" />
+            ) : (
+              <Text style={styles.bottomActionIcon}>⬇️</Text>
+            )}
+            <Text style={styles.bottomActionLabel}>Save to Device</Text>
+          </TouchableOpacity>
+
+          {/* Remove from Shared Album */}
+          <TouchableOpacity
+            style={styles.bottomActionBtn}
+            onPress={handleBatchUnshare}
+          >
+            <Text style={styles.bottomActionIcon}>🚫</Text>
+            <Text style={styles.bottomActionLabel}>Remove Shared</Text>
+          </TouchableOpacity>
+
+          {/* More Options (...) */}
+          <TouchableOpacity
+            style={styles.bottomActionBtn}
+            onPress={() => setIsOverflowMenuOpen(true)}
+          >
+            <Text style={styles.bottomActionIcon}>•••</Text>
+            <Text style={styles.bottomActionLabel}>More</Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </SafeAreaView>
   );
 };
@@ -542,17 +553,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   selectionBar: {
-    height: 56,
-    backgroundColor: '#141d2b',
+    height: 52,
+    backgroundColor: '#121824',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e3a5f',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#222f44',
   },
   cancelButton: {
-    padding: 6,
-    marginRight: 8,
+    paddingVertical: 6,
+    paddingRight: 10,
   },
   cancelButtonText: {
     color: '#ffffff',
@@ -564,17 +576,48 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     flex: 1,
-  },
-  selectionActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    marginLeft: 8,
   },
   actionPillSelectAll: {
-    backgroundColor: '#2b3a4a',
-    paddingHorizontal: 10,
+    backgroundColor: '#23324a',
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 6,
-    marginRight: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#324a6e',
+  },
+  actionPillSelectAllText: {
+    color: '#74c0fc',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  selectionBottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    backgroundColor: 'rgba(16, 22, 32, 0.96)',
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#253348',
+  },
+  bottomActionBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+  },
+  bottomActionIcon: {
+    fontSize: 20,
+    marginBottom: 2,
+    color: '#ffffff',
+  },
+  bottomActionLabel: {
+    color: '#ced4da',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  buttonDisabled: {
+    opacity: 0.5,
   },
   actionPill: {
     backgroundColor: '#1e293b',
