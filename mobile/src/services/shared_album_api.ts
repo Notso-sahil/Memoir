@@ -14,6 +14,7 @@ import {
   ShareAssetResponse,
   SharedAlbumResponse,
   TrashSharedItemResponse,
+  TrashedMediaResponse,
 } from '../types/contracts';
 
 const APP_VERSION = '1.0.0';
@@ -155,3 +156,58 @@ export async function restoreMediaAsset(
 
   return await res.json();
 }
+
+/**
+ * Fetches all media items in the SSD .trash folder for the current user.
+ */
+export async function fetchTrashedMedia(
+  serverBaseUrl: string,
+  token: string
+): Promise<TrashedMediaResponse> {
+  const res = await fetch(`${serverBaseUrl}/api/v1/media/trash`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+      'X-App-Version': APP_VERSION,
+    },
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    const message = errorData.detail?.message || errorData.message || `HTTP ${res.status}`;
+    throw new Error(`Failed to load trashed media: ${message}`);
+  }
+
+  return await res.json();
+}
+
+/**
+ * Permanently and irreversibly deletes a trashed asset from the SSD and database.
+ */
+export async function permanentlyDeleteMediaAsset(
+  serverBaseUrl: string,
+  token: string,
+  assetId: string
+): Promise<{ status: string; asset_id: string }> {
+  const res = await fetch(
+    `${serverBaseUrl}/api/v1/media/${assetId}/permanent?confirm_permanent_intent=true`,
+    {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'X-App-Version': APP_VERSION,
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    const message = errorData.detail?.message || errorData.message || `HTTP ${res.status}`;
+    throw new Error(`Failed to permanently delete media: ${message}`);
+  }
+
+  return await res.json();
+}
+

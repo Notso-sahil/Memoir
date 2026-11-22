@@ -323,3 +323,19 @@ export interface RestoreMediaResponse {
   status: string;
   asset_id: string;
 }
+
+export interface TrashedMediaItem {
+  id: string;
+  media_type: MediaType;
+  captured_at: string;
+  duration_seconds: number;
+  thumbhash: string;
+  trashed_at: string;
+  trash_expires_at: string;
+  days_remaining: number;
+}
+
+export interface TrashedMediaResponse {
+  items: TrashedMediaItem[];
+}
+
