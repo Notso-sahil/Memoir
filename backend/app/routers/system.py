@@ -1,7 +1,9 @@
 """System Health, LAN Discovery, APK Updates & Shutdown Router."""
 
+import asyncio
 import json
 import logging
+import os
 import shutil
 
 import aiofiles
@@ -103,6 +105,10 @@ async def shutdown_system() -> dict[str, str]:
     """Gracefully flushes SQLite WAL buffers to the SSD before drive unmount."""
     checkpoint_status = checkpoint_wal()
     logger.info("Shutdown requested. SQLite WAL status: %s", checkpoint_status)
+    try:
+        asyncio.get_running_loop().call_later(1.0, lambda: os._exit(0))
+    except RuntimeError as e:
+        logger.warning("Could not schedule exit: %s", e)
     return {
         "status": "SHUTDOWN_INITIATED",
         "wal_checkpoint": checkpoint_status,

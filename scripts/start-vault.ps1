@@ -202,7 +202,7 @@ if (Test-Path (Join-Path $backendDir "app\main.py")) {
     $fastapiErrLog = Join-Path $stagingDir "fastapi_err.log"
 
     $fastapiProcess = Start-Process -FilePath $pythonExe `
-        -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "$Port" `
+        -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "$Port", "--reload" `
         -WorkingDirectory $backendDir `
         -RedirectStandardOutput $fastapiOutLog `
         -RedirectStandardError $fastapiErrLog `
