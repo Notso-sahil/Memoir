@@ -993,3 +993,59 @@
   * **Verification Gate:** Zero errors across all test suites, static analyzers, and AST parsers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.5.1 — ios 18 floating action bar, live-reload uvicorn, and full task checklist audit"` + `git tag v2.5.1`
 
+---
+
+## PHASE 22: Native Drag-to-Select Photo Interaction Suite (v2.6.0)
+
+> Implements Apple Photos / Google Photos-style pan-gesture drag selection across Memoir's photo galleries. Supports entering selection mode via long-press and dragging across neighboring photos, tapping the top "Select" button to drag-select in batch, multi-touch finger stacking, and edge auto-scrolling.
+
+---
+
+- [x] **Step 22.1: Create Core DragSelectGrid Component (`mobile/src/components/DragSelectGrid.tsx`)**
+  * **Files:** `mobile/src/components/DragSelectGrid.tsx`
+  * **Action:**
+    1. Built high-performance, pure React Native `PanResponder` drag-selection grid controller with zero external native dependencies.
+    2. Implemented `computeTimelineBounds()` and `computeUniformGridBounds()` precomputing deterministic 2D layout boxes (`ItemBounds[]`).
+    3. Added $O(K)$ boundary collision detection (`findAssetAt()`) matching touch coordinates to assets.
+    4. Implemented dual gesture interaction: long-press dragging and tap-and-drag batch selection.
+    5. Implemented multi-touch finger stacking (`touches.length > 1`) and smooth edge auto-scrolling when dragging near top/bottom boundaries.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-22.1): create DragSelectGrid component with pan-gesture multi-select and edge auto-scrolling"` + `git tag step-22.1`
+
+- [x] **Step 22.2: Integrate Drag Selection & Top "Select" Button in `TimelineScreen.tsx`**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:**
+    1. Added visible iOS-style `[Select]` pill button in top navigation bar during normal mode.
+    2. Added `isExplicitSelectionMode` state to support entering selection mode with 0 items selected (`Select Items`).
+    3. Wrapped `FlashList` with `DragSelectGrid` feeding timeline section layout bounds.
+    4. Wired tile long-press to enter selection mode and immediately drag-select.
+    5. Tied selection state to the iOS 18 floating action toolbar (`[⬆️ Transfer to SSD]`, `[⬇️ Save to Device]`, `[••• More]`).
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-22.2): integrate drag-select and top select button in TimelineScreen.tsx"` + `git tag step-22.2`
+
+- [x] **Step 22.3: Integrate Drag Selection & Top "Select" Button in `PrivateFolderScreen.tsx`**
+  * **Files:** `mobile/src/screens/PrivateFolderScreen.tsx`
+  * **Action:**
+    1. Added `[Select]` button in top header during normal mode.
+    2. Wrapped personal SSD photo grid with `DragSelectGrid` using uniform 3-column boundary computation.
+    3. Enabled drag-to-select, long-press-to-drag, and multi-finger stacking across private vault media.
+    4. Synchronized selection with floating bottom toolbar (`[⬇️ Save to Device]`, `[👥 Share with Family]`, `[••• More]`).
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-22.3): integrate drag-select and top select button in PrivateFolderScreen.tsx"` + `git tag step-22.3`
+
+- [x] **Step 22.4: Integrate Drag Selection & Top "Select" Button in `SharedAlbumScreen.tsx`**
+  * **Files:** `mobile/src/screens/SharedAlbumScreen.tsx`
+  * **Action:**
+    1. Added `[Select]` button in top header during normal mode.
+    2. Wrapped family shared album grid with `DragSelectGrid`.
+    3. Enabled drag-to-select across all contributor photos, multi-touch stacking, and batch save/remove.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-22.4): integrate drag-select and top select button in SharedAlbumScreen.tsx"` + `git tag step-22.4`
+
+- [x] **Step 22.5: Full Verification, Documentation & v2.6.0 Release Checkpoint**
+  * **Files:** `TASK_CHECKLIST.md`
+  * **Action:** Full test suite execution (`pytest`, `npx tsc --noEmit`, `ruff check`, PowerShell AST check), clean working tree, tag `v2.6.0`, push to `ssd-backup`.
+  * **Verification Gate:** Zero errors across all test suites and static analyzers.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.0 — native drag-to-select photos suite across timeline, private vault, and shared albums"` + `git tag v2.6.0`
+
+
