@@ -28,7 +28,11 @@ import {
 import { AssetGridTile } from '../components/AssetGridTile';
 import { DragSelectGrid, computeTimelineBounds } from '../components/DragSelectGrid';
 import { UpdateBanner } from '../components/UpdateBanner';
-import { getTimelineAssets, setManualOverride } from '../db/ledger_queries';
+import {
+  getTimelineAssets,
+  reconcileVaultStateWithServer,
+  setManualOverride,
+} from '../db/ledger_queries';
 import { pickAndImportPhotosFromGallery } from '../services/image_picker_service';
 import { downloadBatchAssetsToGallery } from '../services/media_downloader';
 import {
@@ -201,11 +205,14 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     }
   };
 
-  // Pull-to-refresh triggers incremental scanner
+  // Pull-to-refresh triggers incremental scanner and vault reconciliation
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
       await runIncrementalMediaScan();
+      if (serverBaseUrl && token) {
+        await reconcileVaultStateWithServer(serverBaseUrl, token);
+      }
       await loadAssets();
     } catch (err: any) {
       console.warn('Media scan caught non-fatal warning:', err?.message);
@@ -259,34 +266,28 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   // Selection handlers
   const handleTilePress = (asset: LocalAssetLedgerRow) => {
     if (isSelectionMode) {
-      const next = new Set(selectedIds);
-      if (next.has(asset.device_asset_id)) {
-        next.delete(asset.device_asset_id);
-      } else {
-        next.add(asset.device_asset_id);
-      }
-      setSelectedIds(next);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(asset.device_asset_id)) {
+          next.delete(asset.device_asset_id);
+        } else {
+          next.add(asset.device_asset_id);
+        }
+        return next;
+      });
     } else if (onSelectAsset) {
       const idx = assets.findIndex((a) => a.device_asset_id === asset.device_asset_id);
       onSelectAsset(asset, idx >= 0 ? idx : 0, assets);
     }
   };
 
-  const handleTileTapInSelectionMode = (assetId: string) => {
-    const next = new Set(selectedIds);
-    if (next.has(assetId)) {
-      next.delete(assetId);
-    } else {
-      next.add(assetId);
-    }
-    setSelectedIds(next);
-  };
-
   const handleTileLongPress = (asset: LocalAssetLedgerRow) => {
     setIsExplicitSelectionMode(true);
-    const next = new Set(selectedIds);
-    next.add(asset.device_asset_id);
-    setSelectedIds(next);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.add(asset.device_asset_id);
+      return next;
+    });
   };
 
   const handleSelectAll = () => {
@@ -687,7 +688,6 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           isSelectionMode={isSelectionMode}
           selectedIds={selectedIds}
           onSelectionChange={(newIds) => setSelectedIds(newIds)}
-          onTileTapInSelectionMode={handleTileTapInSelectionMode}
           scrollYRef={scrollYRef}
           listRef={flashListRef}
         >

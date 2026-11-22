@@ -27,6 +27,11 @@ import {
   View,
 } from 'react-native';
 import { DragSelectGrid, computeUniformGridBounds } from '../components/DragSelectGrid';
+import {
+  markAssetServerTrashed,
+  markAssetServerTrashedBySharedItemId,
+  updateAssetShareStatusByServerAssetId,
+} from '../db/ledger_queries';
 import { downloadBatchAssetsToGallery } from '../services/media_downloader';
 import { fetchSharedAlbum, trashSharedItem, unshareItem } from '../services/shared_album_api';
 import { LocalAssetLedgerRow, SharedAlbumItem } from '../types/contracts';
@@ -155,33 +160,27 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
 
   const handleTilePress = (item: SharedAlbumItem, index: number) => {
     if (isSelectionMode) {
-      const next = new Set(selectedIds);
-      if (next.has(item.shared_item_id)) {
-        next.delete(item.shared_item_id);
-      } else {
-        next.add(item.shared_item_id);
-      }
-      setSelectedIds(next);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(item.shared_item_id)) {
+          next.delete(item.shared_item_id);
+        } else {
+          next.add(item.shared_item_id);
+        }
+        return next;
+      });
     } else {
       onSelectAsset(mockRows[index], index, mockRows);
     }
   };
 
-  const handleTileTapInSelectionMode = (assetId: string) => {
-    const next = new Set(selectedIds);
-    if (next.has(assetId)) {
-      next.delete(assetId);
-    } else {
-      next.add(assetId);
-    }
-    setSelectedIds(next);
-  };
-
   const handleTileLongPress = (item: SharedAlbumItem) => {
     setIsExplicitSelectionMode(true);
-    const next = new Set(selectedIds);
-    next.add(item.shared_item_id);
-    setSelectedIds(next);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.add(item.shared_item_id);
+      return next;
+    });
   };
 
   const handleSelectAll = () => {
@@ -246,11 +245,15 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
             try {
               for (const item of targetItems) {
                 await unshareItem(serverBaseUrl, token, item.shared_item_id);
+                if (item.asset_id) {
+                  await updateAssetShareStatusByServerAssetId(item.asset_id, false, null);
+                }
               }
               setItems((prev) =>
                 prev.filter((i) => !selectedIds.has(i.shared_item_id))
               );
               setSelectedIds(new Set());
+              setIsExplicitSelectionMode(false);
               Alert.alert('Removed', `Removed ${targetItems.length} item(s) from the shared album.`);
             } catch (err: any) {
               Alert.alert('Remove Failed', err.message || 'Could not remove items from shared album.');
@@ -278,11 +281,16 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
             try {
               for (const item of targetItems) {
                 await trashSharedItem(serverBaseUrl, token, item.shared_item_id);
+                if (item.asset_id) {
+                  await markAssetServerTrashed(item.asset_id);
+                }
+                await markAssetServerTrashedBySharedItemId(item.shared_item_id);
               }
               setItems((prev) =>
                 prev.filter((i) => !selectedIds.has(i.shared_item_id))
               );
               setSelectedIds(new Set());
+              setIsExplicitSelectionMode(false);
               Alert.alert('Moved to Trash', `Moved ${targetItems.length} media item(s) to vault trash.`);
             } catch (err: any) {
               Alert.alert('Trash Failed', err.message || 'Could not trash selected media.');
@@ -501,7 +509,6 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           isSelectionMode={isSelectionMode}
           selectedIds={selectedIds}
           onSelectionChange={(newIds) => setSelectedIds(newIds)}
-          onTileTapInSelectionMode={handleTileTapInSelectionMode}
           scrollYRef={scrollYRef}
           listRef={flashListRef}
         >

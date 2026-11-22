@@ -31,6 +31,8 @@ import {
 import { DragSelectGrid, computeUniformGridBounds } from '../components/DragSelectGrid';
 import {
   getPrivateVaultAssets,
+  markAssetServerTrashed,
+  reconcileVaultStateWithServer,
   updateAssetShareStatus,
 } from '../db/ledger_queries';
 import { downloadBatchAssetsToGallery } from '../services/media_downloader';
@@ -92,6 +94,9 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
 
   const loadPrivateAssets = useCallback(async () => {
     try {
+      if (serverBaseUrl && token) {
+        await reconcileVaultStateWithServer(serverBaseUrl, token);
+      }
       const rows = await getPrivateVaultAssets(500, 0);
       setAssets(rows);
     } catch {
@@ -99,7 +104,7 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
     } finally {
       setIsRefreshing(false);
     }
-  }, []);
+  }, [serverBaseUrl, token]);
 
   useEffect(() => {
     loadPrivateAssets();
@@ -113,33 +118,27 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
   // Selection handlers
   const handleTilePress = (item: LocalAssetLedgerRow, index: number) => {
     if (isSelectionMode) {
-      const next = new Set(selectedIds);
-      if (next.has(item.device_asset_id)) {
-        next.delete(item.device_asset_id);
-      } else {
-        next.add(item.device_asset_id);
-      }
-      setSelectedIds(next);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(item.device_asset_id)) {
+          next.delete(item.device_asset_id);
+        } else {
+          next.add(item.device_asset_id);
+        }
+        return next;
+      });
     } else {
       onSelectAsset(item, index, assets);
     }
   };
 
-  const handleTileTapInSelectionMode = (assetId: string) => {
-    const next = new Set(selectedIds);
-    if (next.has(assetId)) {
-      next.delete(assetId);
-    } else {
-      next.add(assetId);
-    }
-    setSelectedIds(next);
-  };
-
   const handleTileLongPress = (item: LocalAssetLedgerRow) => {
     setIsExplicitSelectionMode(true);
-    const next = new Set(selectedIds);
-    next.add(item.device_asset_id);
-    setSelectedIds(next);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.add(item.device_asset_id);
+      return next;
+    });
   };
 
   const handleSelectAll = () => {
@@ -211,6 +210,34 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
     }
   };
 
+  // Batch Unshare Selected Photos from Shared Album
+  const handleBatchUnshare = async () => {
+    const targets = assets.filter((a) => selectedIds.has(a.device_asset_id));
+    const eligible = targets.filter((a) => a.server_asset_id && a.is_shared === 1);
+
+    if (eligible.length === 0) {
+      Alert.alert('Notice', 'None of the selected items are currently shared.');
+      return;
+    }
+
+    setIsSharing(true);
+    try {
+      for (const asset of eligible) {
+        if (asset.shared_album_item_id) {
+          await unshareItem(serverBaseUrl, token, asset.shared_album_item_id);
+        }
+        await updateAssetShareStatus(asset.device_asset_id, false, null);
+      }
+      await loadPrivateAssets();
+      setSelectedIds(new Set());
+      Alert.alert('Unshared', `Removed ${eligible.length} photo(s) from the Shared Album.`);
+    } catch (err: any) {
+      Alert.alert('Unshare Failed', err.message || 'Could not unshare selected photos.');
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
   // Batch Trash Selected Photos to SSD .trash
   const handleBatchTrash = () => {
     const targets = assets.filter((a) => selectedIds.has(a.device_asset_id));
@@ -235,10 +262,12 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
                       headers: { Authorization: `Bearer ${token}` },
                     }
                   );
+                  await markAssetServerTrashed(asset.server_asset_id);
                 }
               }
               await loadPrivateAssets();
               setSelectedIds(new Set());
+              setIsExplicitSelectionMode(false);
               Alert.alert('Deleted', `Moved ${targets.length} item(s) to SSD .trash.`);
             } catch (err: any) {
               Alert.alert('Trash Failed', err.message || 'Could not trash selected items.');
@@ -379,6 +408,23 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
               </View>
             </TouchableOpacity>
 
+            {/* Remove from Shared Album */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleBatchUnshare();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>🔒</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={styles.modalOptionTitle}>Remove from Shared Album</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Keep strictly private to your vault folder
+                </Text>
+              </View>
+            </TouchableOpacity>
+
             {/* Move to SSD Trash */}
             <TouchableOpacity
               style={styles.modalOptionRow}
@@ -443,7 +489,6 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
           isSelectionMode={isSelectionMode}
           selectedIds={selectedIds}
           onSelectionChange={(newIds) => setSelectedIds(newIds)}
-          onTileTapInSelectionMode={handleTileTapInSelectionMode}
           scrollYRef={scrollYRef}
           listRef={flashListRef}
         >

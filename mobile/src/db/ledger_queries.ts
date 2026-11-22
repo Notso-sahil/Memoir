@@ -323,6 +323,183 @@ export async function updateAssetShareStatus(
 }
 
 /**
+ * Updates an asset's shared status in the local client ledger by server_asset_id.
+ */
+export async function updateAssetShareStatusByServerAssetId(
+  serverAssetId: string,
+  isShared: boolean,
+  sharedAlbumItemId?: string | null
+): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    'UPDATE local_asset_ledger SET is_shared = ?, shared_album_item_id = ?, updated_at = ? WHERE server_asset_id = ?;',
+    [isShared ? 1 : 0, sharedAlbumItemId ?? null, Date.now(), serverAssetId]
+  );
+}
+
+/**
+ * Marks an asset as trashed on the SSD server (sync_state = 'SERVER_TRASHED').
+ * Also unlinks the is_shared flag.
+ */
+export async function markAssetServerTrashed(serverAssetId: string): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    `UPDATE local_asset_ledger
+     SET sync_state = 'SERVER_TRASHED', is_shared = 0, updated_at = ?
+     WHERE server_asset_id = ?;`,
+    [Date.now(), serverAssetId]
+  );
+}
+
+/**
+ * Marks an asset as trashed by its shared album item ID.
+ */
+export async function markAssetServerTrashedBySharedItemId(sharedItemId: string): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    `UPDATE local_asset_ledger
+     SET sync_state = 'SERVER_TRASHED', is_shared = 0, updated_at = ?
+     WHERE shared_album_item_id = ?;`,
+    [Date.now(), sharedItemId]
+  );
+}
+
+/**
+ * Permanently removes or detaches an asset that was permanently deleted from the SSD vault.
+ * - If the asset has no local copy (ARCHIVED_SERVER_ONLY or local_uri is null), deletes the row from SQLite.
+ * - If the asset still has a local copy on the device, detaches server_asset_id and sets sync_state to EXCLUDED_LOCAL.
+ */
+export async function markAssetPermanentlyDeleted(serverAssetId: string): Promise<void> {
+  const db = await getClientDatabase();
+  // 1. Delete rows that only existed on server
+  await db.runAsync(
+    `DELETE FROM local_asset_ledger
+     WHERE server_asset_id = ? AND (local_uri IS NULL OR sync_state = 'ARCHIVED_SERVER_ONLY');`,
+    [serverAssetId]
+  );
+  // 2. Revert rows that still have a local device file
+  await db.runAsync(
+    `UPDATE local_asset_ledger
+     SET server_asset_id = NULL, sync_state = 'EXCLUDED_LOCAL', is_shared = 0, shared_album_item_id = NULL, updated_at = ?
+     WHERE server_asset_id = ?;`,
+    [Date.now(), serverAssetId]
+  );
+}
+
+/**
+ * Restores an asset from SERVER_TRASHED back to SYNCED_BOTH.
+ */
+export async function markAssetRestored(serverAssetId: string): Promise<void> {
+  const db = await getClientDatabase();
+  await db.runAsync(
+    `UPDATE local_asset_ledger
+     SET sync_state = 'SYNCED_BOTH', updated_at = ?
+     WHERE server_asset_id = ?;`,
+    [Date.now(), serverAssetId]
+  );
+}
+
+/**
+ * Reconciles the local SQLite client ledger with the SSD server's active media timeline and trash.
+ * Ensures any assets deleted, trashed, or restored on the SSD or other clients are immediately reflected.
+ */
+export async function reconcileVaultStateWithServer(
+  serverBaseUrl: string,
+  token: string
+): Promise<{ trashedCount: number; purgedCount: number; restoredCount: number }> {
+  if (!serverBaseUrl || !token) {
+    return { trashedCount: 0, purgedCount: 0, restoredCount: 0 };
+  }
+
+  let trashedCount = 0;
+  let purgedCount = 0;
+  let restoredCount = 0;
+
+  try {
+    // 1. Fetch active server timeline IDs (up to 500)
+    const timelineRes = await fetch(`${serverBaseUrl}/api/v1/media/timeline?limit=500`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!timelineRes.ok) {
+      return { trashedCount: 0, purgedCount: 0, restoredCount: 0 };
+    }
+    const timelineData = await timelineRes.json();
+    const activeServerIds = new Set<string>((timelineData.items || []).map((i: any) => i.id));
+
+    // 2. Fetch trashed server media IDs
+    let trashedServerIds = new Set<string>();
+    const trashRes = await fetch(`${serverBaseUrl}/api/v1/media/trash`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (trashRes.ok) {
+      const trashData = await trashRes.json();
+      trashedServerIds = new Set<string>((trashData.items || []).map((i: any) => i.id));
+    }
+
+    // 3. Query all local rows that are currently linked to the server
+    const db = await getClientDatabase();
+    const localSyncedRows = await db.getAllAsync<{
+      device_asset_id: string;
+      server_asset_id: string;
+      sync_state: string;
+      local_uri: string | null;
+    }>(
+      `SELECT device_asset_id, server_asset_id, sync_state, local_uri
+       FROM local_asset_ledger
+       WHERE server_asset_id IS NOT NULL;`
+    );
+
+    for (const row of localSyncedRows) {
+      const sid = row.server_asset_id;
+
+      if (trashedServerIds.has(sid)) {
+        // Asset is in server .trash
+        if (row.sync_state !== 'SERVER_TRASHED') {
+          await db.runAsync(
+            `UPDATE local_asset_ledger
+             SET sync_state = 'SERVER_TRASHED', is_shared = 0, updated_at = ?
+             WHERE server_asset_id = ?;`,
+            [Date.now(), sid]
+          );
+          trashedCount++;
+        }
+      } else if (activeServerIds.has(sid)) {
+        // Asset is active on server
+        if (row.sync_state === 'SERVER_TRASHED') {
+          await db.runAsync(
+            `UPDATE local_asset_ledger
+             SET sync_state = 'SYNCED_BOTH', updated_at = ?
+             WHERE server_asset_id = ?;`,
+            [Date.now(), sid]
+          );
+          restoredCount++;
+        }
+      } else {
+        // Asset is neither active nor in trash — it was permanently deleted from the SSD!
+        if (!row.local_uri || row.sync_state === 'ARCHIVED_SERVER_ONLY') {
+          await db.runAsync(
+            'DELETE FROM local_asset_ledger WHERE server_asset_id = ?;',
+            [sid]
+          );
+        } else {
+          await db.runAsync(
+            `UPDATE local_asset_ledger
+             SET server_asset_id = NULL, sync_state = 'EXCLUDED_LOCAL', is_shared = 0, shared_album_item_id = NULL, updated_at = ?
+             WHERE server_asset_id = ?;`,
+            [Date.now(), sid]
+          );
+        }
+        purgedCount++;
+      }
+    }
+  } catch (err: any) {
+    console.warn('[reconcileVaultStateWithServer] Non-fatal sync notice:', err?.message);
+  }
+
+  return { trashedCount, purgedCount, restoredCount };
+}
+
+/**
  * Returns all assets that have been shared to the Shared Album.
  */
 export async function getSharedAssets(limit: number = 200): Promise<LocalAssetLedgerRow[]> {

@@ -1048,4 +1048,46 @@
   * **Verification Gate:** Zero errors across all test suites and static analyzers.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.0 — native drag-to-select photos suite across timeline, private vault, and shared albums"` + `git tag v2.6.0`
 
+---
+
+## Phase 23: Ghost Vault Photo Cleanup, Local Ledger Trashing Hooks & Multi-Select Tap Toggle (v2.6.1)
+
+- [x] **Step 23.1: Stale Closure Elimination & Multi-Select Tap Toggle in `DragSelectGrid.tsx`**
+  * **Files:** `mobile/src/components/DragSelectGrid.tsx`, `mobile/src/screens/TimelineScreen.tsx`, `mobile/src/screens/PrivateFolderScreen.tsx`, `mobile/src/screens/SharedAlbumScreen.tsx`
+  * **Action:**
+    1. Replaced stale prop closure inside `PanResponder` by keeping live mutable refs for callbacks (`onSelectionChangeRef`, `onTileTapInSelectionModeRef`).
+    2. Implemented direct set toggling inside `onPanResponderRelease` for single taps (`!isDraggingRef.current`), updating `selectedIdsRef.current` immediately and notifying parent via `onSelectionChangeRef.current(next)`.
+    3. Replaced direct state captures with functional state updates (`setSelectedIds((prev) => ...)`) across all screens so single tapping toggles and accumulates multiple selected photos seamlessly alongside drag-to-select.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-23.1): eliminate stale closures and enable multi-select tap toggle in DragSelectGrid"`
+
+- [x] **Step 23.2: Local SQLite Ledger Trashing, Permanent Purge & Server Reconciliation Queries**
+  * **Files:** `mobile/src/db/ledger_queries.ts`
+  * **Action:**
+    1. Added `markAssetServerTrashed(serverAssetId)`: updates `sync_state = 'SERVER_TRASHED'` and resets `is_shared = 0`.
+    2. Added `markAssetServerTrashedBySharedItemId(sharedItemId)`: updates `sync_state = 'SERVER_TRASHED'` for shared items.
+    3. Added `markAssetPermanentlyDeleted(serverAssetId)`: purges local SQLite rows where `local_uri IS NULL` or `sync_state = 'ARCHIVED_SERVER_ONLY'`, and resets `server_asset_id = NULL`, `sync_state = 'EXCLUDED_LOCAL'` for items with local files.
+    4. Added `markAssetRestored(serverAssetId)`: restores `sync_state = 'SYNCED_BOTH'`.
+    5. Added `updateAssetShareStatusByServerAssetId(serverAssetId, isShared, sharedItemId)`.
+    6. Implemented `reconcileVaultStateWithServer(serverBaseUrl, token)`: cross-references client ledger with server active media timeline (`GET /api/v1/media/timeline`) and trash (`GET /api/v1/media/trash`), purging ghost deleted items and synchronizing trash states.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-23.2): add local ledger trashing, purge, and server reconciliation queries"`
+
+- [x] **Step 23.3: Wire Local SQLite Updates & Server Reconciliation across All Screens**
+  * **Files:** `mobile/src/screens/PrivateFolderScreen.tsx`, `mobile/src/screens/TrashScreen.tsx`, `mobile/src/screens/SharedAlbumScreen.tsx`, `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:**
+    1. `PrivateFolderScreen.tsx`: Wired `reconcileVaultStateWithServer` inside `loadPrivateAssets()` on mount and pull-to-refresh to instantly eliminate ghost deleted photos. Added `markAssetServerTrashed` in `handleBatchTrash`. Added `handleBatchUnshare` and modal option to remove shared items back to private.
+    2. `TrashScreen.tsx`: Wired `markAssetRestored` in `handleRestoreSelected` and `markAssetPermanentlyDeleted` in `handleDeleteForeverSelected`.
+    3. `SharedAlbumScreen.tsx`: Wired `updateAssetShareStatusByServerAssetId` in `handleBatchUnshare` and `markAssetServerTrashed` / `markAssetServerTrashedBySharedItemId` in `handleBatchTrash`.
+    4. `TimelineScreen.tsx`: Wired `reconcileVaultStateWithServer` inside `handleRefresh`.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-23.3): wire local ledger trashing and server reconciliation across screens"`
+
+- [x] **Step 23.4: Full Verification, Documentation & v2.6.1 Release Checkpoint**
+  * **Files:** `TASK_CHECKLIST.md`
+  * **Action:** Full 2-pass verification protocol (`cd mobile && npx tsc --noEmit`, `backend\.venv\Scripts\ruff.exe check backend/`, `backend\.venv\Scripts\python.exe -m pytest backend/tests/ -v`, PowerShell AST check across `scripts/*.ps1`), clean working tree, tag `v2.6.1`, push to `origin` and `ssd-backup`.
+  * **Verification Gate:** 16/16 backend tests pass, 0 TypeScript errors, 0 linter warnings, 9/9 PowerShell scripts AST OK.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.1 — ghost vault cleanup, local ledger trashing, and multi-select tap toggle"` + `git tag v2.6.1`
+
+
 

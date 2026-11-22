@@ -168,6 +168,12 @@ export const DragSelectGrid: React.FC<DragSelectGridProps> = ({
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
 
+  const onSelectionChangeRef = useRef(onSelectionChange);
+  onSelectionChangeRef.current = onSelectionChange;
+
+  const onTileTapInSelectionModeRef = useRef(onTileTapInSelectionMode);
+  onTileTapInSelectionModeRef.current = onTileTapInSelectionMode;
+
   const itemBoundsRef = useRef(itemBounds);
   itemBoundsRef.current = itemBounds;
 
@@ -258,10 +264,11 @@ export const DragSelectGrid: React.FC<DragSelectGridProps> = ({
         } else {
           currentSelected.delete(assetId);
         }
-        onSelectionChange(currentSelected);
+        selectedIdsRef.current = currentSelected;
+        onSelectionChangeRef.current(currentSelected);
       }
     },
-    [onSelectionChange, scrollYRef]
+    [scrollYRef]
   );
 
   // PanResponder to handle drag-to-select and multi-touch stacking
@@ -349,16 +356,17 @@ export const DragSelectGrid: React.FC<DragSelectGridProps> = ({
           const tappedAssetId = findAssetAt(localX, localY, itemBoundsRef.current);
 
           if (tappedAssetId) {
-            if (onTileTapInSelectionMode) {
-              onTileTapInSelectionMode(tappedAssetId);
+            const next = new Set(selectedIdsRef.current);
+            if (next.has(tappedAssetId)) {
+              next.delete(tappedAssetId);
             } else {
-              const next = new Set(selectedIdsRef.current);
-              if (next.has(tappedAssetId)) {
-                next.delete(tappedAssetId);
-              } else {
-                next.add(tappedAssetId);
-              }
-              onSelectionChange(next);
+              next.add(tappedAssetId);
+            }
+            selectedIdsRef.current = next;
+            onSelectionChangeRef.current(next);
+
+            if (onTileTapInSelectionModeRef.current) {
+              onTileTapInSelectionModeRef.current(tappedAssetId);
             }
           }
         }

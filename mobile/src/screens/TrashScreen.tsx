@@ -29,6 +29,10 @@ import {
   permanentlyDeleteMediaAsset,
   restoreMediaAsset,
 } from '../services/shared_album_api';
+import {
+  markAssetPermanentlyDeleted,
+  markAssetRestored,
+} from '../db/ledger_queries';
 import { TrashedMediaItem } from '../types/contracts';
 
 interface TrashScreenProps {
@@ -117,6 +121,7 @@ export const TrashScreen: React.FC<TrashScreenProps> = ({
       let restoredCount = 0;
       for (const id of targetIds) {
         await restoreMediaAsset(serverBaseUrl, token, id);
+        await markAssetRestored(id);
         restoredCount++;
       }
       setItems((prev) => prev.filter((i) => !selectedIds.has(i.id)));
@@ -149,6 +154,7 @@ export const TrashScreen: React.FC<TrashScreenProps> = ({
               let deletedCount = 0;
               for (const id of targetIds) {
                 await permanentlyDeleteMediaAsset(serverBaseUrl, token, id);
+                await markAssetPermanentlyDeleted(id);
                 deletedCount++;
               }
               setItems((prev) => prev.filter((i) => !selectedIds.has(i.id)));
