@@ -201,6 +201,38 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
     }
   };
 
+  // Batch Unshare Selected Items from Shared Album
+  const handleBatchUnshare = () => {
+    const targetItems = items.filter((i) => selectedIds.has(i.shared_item_id));
+    if (targetItems.length === 0) return;
+
+    Alert.alert(
+      'Remove from Shared Album?',
+      `Remove ${targetItems.length} selected memory item(s) from the Family Shared Album?\n\nThey will remain 100% safe in the owner's private SSD vault.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove from Shared',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              for (const item of targetItems) {
+                await unshareItem(serverBaseUrl, token, item.shared_item_id);
+              }
+              setItems((prev) =>
+                prev.filter((i) => !selectedIds.has(i.shared_item_id))
+              );
+              setSelectedIds(new Set());
+              Alert.alert('Removed', `Removed ${targetItems.length} item(s) from the shared album.`);
+            } catch (err: any) {
+              Alert.alert('Remove Failed', err.message || 'Could not remove items from shared album.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   // Batch Trash Selected Shared Items
   const handleBatchTrash = () => {
     const targetItems = items.filter((i) => selectedIds.has(i.shared_item_id));
@@ -355,6 +387,23 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           <View style={styles.modalSheet}>
             <View style={styles.modalSheetHandle} />
             <Text style={styles.modalSheetTitle}>{selectedIds.size} Shared Item(s) Selected</Text>
+
+            {/* Remove from Shared Album (Unshare) */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleBatchUnshare();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>🚫</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={styles.modalOptionTitle}>Remove from Shared Album</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Hide from family album • Remains safe in your private SSD vault
+                </Text>
+              </View>
+            </TouchableOpacity>
 
             {/* Move to SSD Trash */}
             <TouchableOpacity
