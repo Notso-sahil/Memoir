@@ -17,6 +17,7 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Modal,
   Platform,
   RefreshControl,
   SafeAreaView,
@@ -60,6 +61,7 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState('');
+  const [isOverflowMenuOpen, setIsOverflowMenuOpen] = useState(false);
 
   const loadSharedMemories = useCallback(async () => {
     if (!serverBaseUrl || !token) {
@@ -313,9 +315,12 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
               )}
             </TouchableOpacity>
 
-            {/* Batch Trash */}
-            <TouchableOpacity onPress={handleBatchTrash} style={[styles.actionPill, styles.trashPill]}>
-              <Text style={styles.trashPillText}>🗑️</Text>
+            {/* More Options Overflow Button (...) */}
+            <TouchableOpacity
+              onPress={() => setIsOverflowMenuOpen(true)}
+              style={[styles.actionPill, styles.morePill]}
+            >
+              <Text style={styles.morePillText}>•••</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -324,7 +329,7 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           <View style={styles.headerLeft}>
             <Text style={styles.headerTitle}>Family Shared Album</Text>
             <Text style={styles.headerSubtitle}>
-              Memories visible to everyone • Stored in owner's private vault
+              Memories visible to everyone • Stored on SSD
             </Text>
           </View>
           {onNavigateProfile && (
@@ -334,6 +339,50 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           )}
         </View>
       )}
+
+      {/* Overflow Action Sheet Modal */}
+      <Modal
+        visible={isOverflowMenuOpen}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsOverflowMenuOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setIsOverflowMenuOpen(false)}
+        >
+          <View style={styles.modalSheet}>
+            <View style={styles.modalSheetHandle} />
+            <Text style={styles.modalSheetTitle}>{selectedIds.size} Shared Item(s) Selected</Text>
+
+            {/* Move to SSD Trash */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleBatchTrash();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>🗑️</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={[styles.modalOptionTitle, styles.dangerText]}>Move to SSD Trash</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Moves shared items to .trash on SSD (30-day recovery)
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Cancel Button */}
+            <TouchableOpacity
+              style={styles.modalCancelButton}
+              onPress={() => setIsOverflowMenuOpen(false)}
+            >
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Download Progress Banner */}
       {isDownloading && downloadStatus && (
@@ -508,6 +557,89 @@ const styles = StyleSheet.create({
     color: '#fca5a5',
     fontSize: 12,
     fontWeight: 'bold',
+  },
+  morePill: {
+    backgroundColor: '#2b303c',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 0,
+  },
+  morePillText: {
+    color: '#90caf9',
+    fontSize: 13,
+    fontWeight: 'bold',
+    letterSpacing: 1,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: '#181b24',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    borderTopWidth: 1,
+    borderTopColor: '#2b303c',
+  },
+  modalSheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#495057',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  modalSheetTitle: {
+    color: '#adb5bd',
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 12,
+  },
+  modalOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#252936',
+  },
+  modalOptionIcon: {
+    fontSize: 22,
+    marginRight: 14,
+  },
+  modalOptionTextContainer: {
+    flex: 1,
+  },
+  modalOptionTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  modalOptionSubtitle: {
+    color: '#868e96',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  dangerText: {
+    color: '#ff6b6b',
+  },
+  modalCancelButton: {
+    marginTop: 14,
+    paddingVertical: 13,
+    borderRadius: 10,
+    backgroundColor: '#252936',
+    alignItems: 'center',
+  },
+  modalCancelText: {
+    color: '#ced4da',
+    fontSize: 15,
+    fontWeight: '600',
   },
   downloadBanner: {
     backgroundColor: '#0c2d48',
