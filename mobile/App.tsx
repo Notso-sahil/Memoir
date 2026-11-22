@@ -44,7 +44,7 @@ import { LocalAssetLedgerRow, UserProfileResponse } from './src/types/contracts'
 
 const SECURE_STORE_DEVICE_ID_KEY = 'memoir_device_id';
 
-type ActiveTab = 'timeline' | 'shared' | 'private' | 'albums' | 'sync' | 'network';
+type ActiveTab = 'timeline' | 'shared' | 'private' | 'albums' | 'account' | 'sync' | 'network';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('timeline');
@@ -52,7 +52,6 @@ export default function App() {
   const [token, setToken] = useState<string>('');
   const [deviceId, setDeviceId] = useState<string>('');
   const [userProfile, setUserProfile] = useState<UserProfileResponse | null>(null);
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [viewerAssets, setViewerAssets] = useState<LocalAssetLedgerRow[]>([]);
   const [viewerIndex, setViewerIndex] = useState<number>(0);
   const [isViewerOpen, setIsViewerOpen] = useState<boolean>(false);
@@ -212,7 +211,7 @@ export default function App() {
             userProfile={userProfile}
             onSelectAsset={(asset, idx, list) => handleOpenViewer(asset, idx ?? 0, list)}
             onNavigateSync={() => setActiveTab('sync')}
-            onNavigateProfile={() => setIsProfileOpen(true)}
+            onNavigateProfile={() => setActiveTab('account')}
           />
         )}
 
@@ -222,7 +221,7 @@ export default function App() {
             token={token}
             currentUserId={userProfile?.user_id || ''}
             onSelectAsset={(asset, idx, list) => handleOpenViewer(asset, idx ?? 0, list)}
-            onNavigateProfile={() => setIsProfileOpen(true)}
+            onNavigateProfile={() => setActiveTab('account')}
           />
         )}
 
@@ -233,7 +232,8 @@ export default function App() {
             displayName={userProfile?.display_name || ''}
             folderName={userProfile?.folder_name || ''}
             onSelectAsset={(asset, idx, list) => handleOpenViewer(asset, idx ?? 0, list)}
-            onNavigateProfile={() => setIsProfileOpen(true)}
+            onNavigateProfile={() => setActiveTab('account')}
+            onNavigateAlbums={() => setActiveTab('albums')}
           />
         )}
 
@@ -242,8 +242,25 @@ export default function App() {
             serverBaseUrl={serverBaseUrl}
             token={token}
             deviceId={deviceId}
-            onBack={() => setActiveTab('timeline')}
             onNavigateSync={() => setActiveTab('sync')}
+          />
+        )}
+
+        {activeTab === 'account' && (
+          <ProfileScreen
+            userProfile={userProfile}
+            serverBaseUrl={serverBaseUrl}
+            token={token}
+            onProfileUpdated={(updated) => setUserProfile(updated)}
+            onNavigateNetwork={() => setActiveTab('network')}
+            onNavigateSync={() => setActiveTab('sync')}
+            onSignOut={async () => {
+              setToken('');
+              setUserProfile(null);
+              try {
+                await SecureStore.deleteItemAsync(SECURE_STORE_TOKEN_KEY);
+              } catch {}
+            }}
           />
         )}
 
@@ -252,7 +269,7 @@ export default function App() {
             serverBaseUrl={serverBaseUrl}
             token={token}
             deviceId={deviceId}
-            onBack={() => setActiveTab('timeline')}
+            onBack={() => setActiveTab('account')}
           />
         )}
 
@@ -260,7 +277,7 @@ export default function App() {
           <NetworkSetupScreen
             currentServerUrl={serverBaseUrl}
             onServerConnected={(url) => setServerBaseUrl(url)}
-            onBack={() => setActiveTab('timeline')}
+            onBack={() => setActiveTab('account')}
           />
         )}
       </View>
@@ -278,30 +295,7 @@ export default function App() {
         }}
       />
 
-      {/* Profile & Account Modal */}
-      <Modal
-        visible={isProfileOpen}
-        animationType="slide"
-        onRequestClose={() => setIsProfileOpen(false)}
-      >
-        <ProfileScreen
-          userProfile={userProfile}
-          serverBaseUrl={serverBaseUrl}
-          token={token}
-          onProfileUpdated={(updated) => setUserProfile(updated)}
-          onSignOut={async () => {
-            setToken('');
-            setUserProfile(null);
-            setIsProfileOpen(false);
-            try {
-              await SecureStore.deleteItemAsync(SECURE_STORE_TOKEN_KEY);
-            } catch {}
-          }}
-          onBack={() => setIsProfileOpen(false)}
-        />
-      </Modal>
-
-      {/* Bottom Navigation Bar */}
+      {/* Bottom Navigation Bar (5-Tab Standard) */}
       <View style={styles.bottomNav}>
         <TouchableOpacity
           style={[styles.navItem, activeTab === 'timeline' && styles.navItemActive]}
@@ -344,20 +338,12 @@ export default function App() {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.navItem, activeTab === 'sync' && styles.navItemActive]}
-          onPress={() => setActiveTab('sync')}
+          style={[styles.navItem, activeTab === 'account' && styles.navItemActive]}
+          onPress={() => setActiveTab('account')}
         >
-          <Text style={[styles.navIcon, activeTab === 'sync' && styles.navIconActive]}>⚡</Text>
-          <Text style={[styles.navLabel, activeTab === 'sync' && styles.navLabelActive]}>Sync</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.navItem, activeTab === 'network' && styles.navItemActive]}
-          onPress={() => setActiveTab('network')}
-        >
-          <Text style={[styles.navIcon, activeTab === 'network' && styles.navIconActive]}>🌐</Text>
-          <Text style={[styles.navLabel, activeTab === 'network' && styles.navLabelActive]}>
-            Vault
+          <Text style={[styles.navIcon, activeTab === 'account' && styles.navIconActive]}>👤</Text>
+          <Text style={[styles.navLabel, activeTab === 'account' && styles.navLabelActive]}>
+            Account
           </Text>
         </TouchableOpacity>
       </View>
