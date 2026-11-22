@@ -474,19 +474,6 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             >
               <Text style={styles.addPhotosNavText}>{isPicking ? '...' : '+ Add'}</Text>
             </TouchableOpacity>
-            {onNavigateSync && (
-              <TouchableOpacity
-                style={[styles.syncNavButton, isSyncing && styles.syncNavButtonActive]}
-                onPress={isSyncing ? undefined : handleDirectSync}
-                disabled={isSyncing}
-              >
-                {isSyncing ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <Text style={styles.syncNavText}>Sync</Text>
-                )}
-              </TouchableOpacity>
-            )}
             {onNavigateProfile && (
               <TouchableOpacity style={styles.profileNavButton} onPress={onNavigateProfile}>
                 <Text style={styles.profileNavInitial}>

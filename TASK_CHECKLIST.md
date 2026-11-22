@@ -1089,5 +1089,12 @@
   * **Verification Gate:** 16/16 backend tests pass, 0 TypeScript errors, 0 linter warnings, 9/9 PowerShell scripts AST OK.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.1 — ghost vault cleanup, local ledger trashing, and multi-select tap toggle"` + `git tag v2.6.1`
 
+- [x] **Step 23.5: Clean Top Bar Header in Photos Tab (Remove Sync Button)**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:** Removed top `[Sync]` button from `TimelineScreen.tsx` top action bar, leaving a clean native gallery aesthetic (`[Select]`, `[+ Add]`, and Profile icon) with synchronization managed through the dedicated consoles and background sync.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-23.5): remove sync button from photos section header"`
+
+
 
 
