@@ -19,6 +19,7 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Modal,
   Platform,
   RefreshControl,
   SafeAreaView,
@@ -28,7 +29,7 @@ import {
   View,
 } from 'react-native';
 import {
-  getTimelineAssets,
+  getPrivateVaultAssets,
   updateAssetShareStatus,
 } from '../db/ledger_queries';
 import { downloadBatchAssetsToGallery } from '../services/media_downloader';
@@ -46,6 +47,7 @@ interface PrivateFolderScreenProps {
     assetList?: LocalAssetLedgerRow[]
   ) => void;
   onNavigateProfile?: () => void;
+  onNavigateAlbums?: () => void;
 }
 
 const { width } = Dimensions.get('window');
@@ -59,19 +61,21 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
   folderName,
   onSelectAsset,
   onNavigateProfile,
+  onNavigateAlbums,
 }) => {
   const [assets, setAssets] = useState<LocalAssetLedgerRow[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState('');
+  const [isOverflowMenuOpen, setIsOverflowMenuOpen] = useState(false);
 
   const isSelectionMode = selectedIds.size > 0;
   const isAllSelected = assets.length > 0 && selectedIds.size === assets.length;
 
   const loadPrivateAssets = useCallback(async () => {
     try {
-      const rows = await getTimelineAssets(500, 0);
+      const rows = await getPrivateVaultAssets(500, 0);
       setAssets(rows);
     } catch {
       // Non-fatal
@@ -301,14 +305,12 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
               )}
             </TouchableOpacity>
 
-            {/* Batch Share */}
-            <TouchableOpacity onPress={handleBatchShare} style={styles.actionPill}>
-              <Text style={styles.actionPillText}>👥 Share</Text>
-            </TouchableOpacity>
-
-            {/* Batch Trash */}
-            <TouchableOpacity onPress={handleBatchTrash} style={[styles.actionPill, styles.trashPill]}>
-              <Text style={styles.trashPillText}>🗑️</Text>
+            {/* More Options Overflow Button (...) */}
+            <TouchableOpacity
+              onPress={() => setIsOverflowMenuOpen(true)}
+              style={[styles.actionPill, styles.morePill]}
+            >
+              <Text style={styles.morePillText}>•••</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -317,7 +319,7 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
           <View style={styles.headerLeft}>
             <Text style={styles.headerTitle}>{displayName || 'My'} Private Vault</Text>
             <Text style={styles.headerSubtitle}>
-              📁 storage/{folderName || 'private'}/ • Only you can see these memories
+              📁 storage/{folderName || 'private'}/ • Verified on SSD
             </Text>
           </View>
           {onNavigateProfile && (
@@ -327,6 +329,67 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
           )}
         </View>
       )}
+
+      {/* Overflow Action Sheet Modal */}
+      <Modal
+        visible={isOverflowMenuOpen}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsOverflowMenuOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setIsOverflowMenuOpen(false)}
+        >
+          <View style={styles.modalSheet}>
+            <View style={styles.modalSheetHandle} />
+            <Text style={styles.modalSheetTitle}>{selectedIds.size} Photo(s) Selected</Text>
+
+            {/* Share to Family Album */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleBatchShare();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>👥</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={styles.modalOptionTitle}>Share with Family</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Make selected photos visible in the Shared Album
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Move to SSD Trash */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleBatchTrash();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>🗑️</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={[styles.modalOptionTitle, styles.dangerText]}>Move to SSD Trash</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Moves files to .trash on SSD (30-day recovery)
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Cancel Button */}
+            <TouchableOpacity
+              style={styles.modalCancelButton}
+              onPress={() => setIsOverflowMenuOpen(false)}
+            >
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Download Progress Banner */}
       {isDownloading && downloadStatus ? (
@@ -338,7 +401,7 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
         !isSelectionMode && (
           <View style={styles.infoBanner}>
             <Text style={styles.infoBannerText}>
-              💡 Long-press any photo to multi-select, select all, download, or share with family.
+              💡 Long-press any photo to multi-select, select all, download, or access more options (•••).
             </Text>
           </View>
         )
@@ -348,10 +411,15 @@ export const PrivateFolderScreen: React.FC<PrivateFolderScreenProps> = ({
       {assets.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyIcon}>📁</Text>
-          <Text style={styles.emptyTitle}>Private Folder is Empty</Text>
+          <Text style={styles.emptyTitle}>Private Vault is Empty</Text>
           <Text style={styles.emptySubtitle}>
-            Photos and videos backed up from your phone will appear here in your personal folder.
+            No photos or videos have been transferred to your SSD vault yet. Go to the Albums tab to choose which albums to transfer to your private folder (storage/{folderName || 'private'}/).
           </Text>
+          {onNavigateAlbums && (
+            <TouchableOpacity style={styles.goToAlbumsButton} onPress={onNavigateAlbums}>
+              <Text style={styles.goToAlbumsButtonText}>Choose Albums to Transfer ➔</Text>
+            </TouchableOpacity>
+          )}
         </View>
       ) : (
         <FlashList
@@ -477,6 +545,102 @@ const styles = StyleSheet.create({
     color: '#fca5a5',
     fontSize: 12,
     fontWeight: 'bold',
+  },
+  morePill: {
+    backgroundColor: '#2b303c',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 0,
+  },
+  morePillText: {
+    color: '#90caf9',
+    fontSize: 13,
+    fontWeight: 'bold',
+    letterSpacing: 1,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: '#181b24',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    borderTopWidth: 1,
+    borderTopColor: '#2b303c',
+  },
+  modalSheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#495057',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  modalSheetTitle: {
+    color: '#adb5bd',
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 12,
+  },
+  modalOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#252936',
+  },
+  modalOptionIcon: {
+    fontSize: 22,
+    marginRight: 14,
+  },
+  modalOptionTextContainer: {
+    flex: 1,
+  },
+  modalOptionTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  modalOptionSubtitle: {
+    color: '#868e96',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  dangerText: {
+    color: '#ff6b6b',
+  },
+  modalCancelButton: {
+    marginTop: 14,
+    paddingVertical: 13,
+    borderRadius: 10,
+    backgroundColor: '#252936',
+    alignItems: 'center',
+  },
+  modalCancelText: {
+    color: '#ced4da',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  goToAlbumsButton: {
+    marginTop: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    backgroundColor: '#1971c2',
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  goToAlbumsButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
   },
   downloadBanner: {
     backgroundColor: '#0c2d48',
