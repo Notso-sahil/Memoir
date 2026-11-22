@@ -12,7 +12,7 @@
 
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,6 +26,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { DragSelectGrid, computeUniformGridBounds } from '../components/DragSelectGrid';
 import { downloadBatchAssetsToGallery } from '../services/media_downloader';
 import { fetchSharedAlbum, trashSharedItem, unshareItem } from '../services/shared_album_api';
 import { LocalAssetLedgerRow, SharedAlbumItem } from '../types/contracts';
@@ -60,9 +61,13 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isExplicitSelectionMode, setIsExplicitSelectionMode] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState('');
   const [isOverflowMenuOpen, setIsOverflowMenuOpen] = useState(false);
+
+  const scrollYRef = useRef(0);
+  const flashListRef = useRef<any>(null);
 
   const loadSharedMemories = useCallback(async () => {
     if (!serverBaseUrl || !token) {
@@ -134,9 +139,19 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
     }));
   }, [filteredItems]);
 
-  const isSelectionMode = selectedIds.size > 0;
+  const isSelectionMode = isExplicitSelectionMode || selectedIds.size > 0;
   const isAllSelected =
     filteredItems.length > 0 && selectedIds.size === filteredItems.length;
+
+  // Precompute uniform grid layout boundaries for drag-to-select
+  const itemBounds = useMemo(() => {
+    return computeUniformGridBounds(
+      filteredItems.map((i) => i.shared_item_id),
+      TILE_SIZE,
+      GAP,
+      COLUMN_COUNT
+    );
+  }, [filteredItems]);
 
   const handleTilePress = (item: SharedAlbumItem, index: number) => {
     if (isSelectionMode) {
@@ -152,7 +167,18 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
     }
   };
 
+  const handleTileTapInSelectionMode = (assetId: string) => {
+    const next = new Set(selectedIds);
+    if (next.has(assetId)) {
+      next.delete(assetId);
+    } else {
+      next.add(assetId);
+    }
+    setSelectedIds(next);
+  };
+
   const handleTileLongPress = (item: SharedAlbumItem) => {
+    setIsExplicitSelectionMode(true);
     const next = new Set(selectedIds);
     next.add(item.shared_item_id);
     setSelectedIds(next);
@@ -168,6 +194,7 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
 
   const handleCancelSelection = () => {
     setSelectedIds(new Set());
+    setIsExplicitSelectionMode(false);
   };
 
   // Batch Downward-Arrow Download to Phone Gallery
@@ -323,7 +350,9 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
             <Text style={styles.cancelButtonText}>✕</Text>
           </TouchableOpacity>
           <Text style={styles.selectionCount} numberOfLines={1}>
-            {selectedIds.size} {selectedIds.size === 1 ? 'memory' : 'memories'} selected
+            {selectedIds.size === 0
+              ? 'Select Items'
+              : `${selectedIds.size} ${selectedIds.size === 1 ? 'memory' : 'memories'} selected`}
           </Text>
           <TouchableOpacity onPress={handleSelectAll} style={styles.actionPillSelectAll}>
             <Text style={styles.actionPillSelectAllText}>
@@ -339,11 +368,19 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
               Memories visible to everyone • Stored on SSD
             </Text>
           </View>
-          {onNavigateProfile && (
-            <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
-              <Text style={styles.profileButtonIcon}>👤</Text>
+          <View style={styles.headerRight}>
+            <TouchableOpacity
+              style={styles.selectNavButton}
+              onPress={() => setIsExplicitSelectionMode(true)}
+            >
+              <Text style={styles.selectNavText}>Select</Text>
             </TouchableOpacity>
-          )}
+            {onNavigateProfile && (
+              <TouchableOpacity style={styles.profileButton} onPress={onNavigateProfile}>
+                <Text style={styles.profileButtonIcon}>👤</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       )}
 
@@ -459,20 +496,35 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
           </Text>
         </View>
       ) : (
-        <FlashList
-          data={filteredItems}
-          renderItem={renderItem}
-          keyExtractor={(item) => item.shared_item_id}
-          numColumns={COLUMN_COUNT}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#3b82f6" />
-          }
-        />
+        <DragSelectGrid
+          itemBounds={itemBounds}
+          isSelectionMode={isSelectionMode}
+          selectedIds={selectedIds}
+          onSelectionChange={(newIds) => setSelectedIds(newIds)}
+          onTileTapInSelectionMode={handleTileTapInSelectionMode}
+          scrollYRef={scrollYRef}
+          listRef={flashListRef}
+        >
+          <FlashList
+            ref={flashListRef}
+            data={filteredItems}
+            renderItem={renderItem}
+            keyExtractor={(item) => item.shared_item_id}
+            numColumns={COLUMN_COUNT}
+            contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#3b82f6" />
+            }
+            onScroll={(e) => {
+              scrollYRef.current = e.nativeEvent.contentOffset.y;
+            }}
+            scrollEventThrottle={16}
+          />
+        </DragSelectGrid>
       )}
 
       {/* iOS 18 Multi-Select Bottom Action Toolbar */}
-      {isSelectionMode && (
+      {isSelectionMode && selectedIds.size > 0 && (
         <View style={styles.selectionBottomBar}>
           {/* Save / Download to Photos */}
           <TouchableOpacity
@@ -538,6 +590,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#8b8b9e',
     marginTop: 2,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  selectNavButton: {
+    backgroundColor: '#1e293b',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  selectNavText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
   },
   profileButton: {
     width: 36,
