@@ -118,7 +118,7 @@ export const SharedAlbumScreen: React.FC<SharedAlbumScreenProps> = ({
       quick_signature: `shared_${item.shared_item_id}`,
       album_id: 'shared',
       media_type: item.media_type,
-      filename: `Shared Memory by ${item.shared_by_display_name}`,
+      filename: `Shared_${(item.shared_by_display_name || item.shared_by_folder_name || 'Memory').replace(/\s+/g, '_')}_${item.asset_id.slice(0, 8)}.${item.media_type === 'VIDEO' ? 'mp4' : 'jpg'}`,
       file_size_bytes: 0,
       captured_at: new Date(item.captured_at).getTime(),
       duration_seconds: item.duration_seconds,
