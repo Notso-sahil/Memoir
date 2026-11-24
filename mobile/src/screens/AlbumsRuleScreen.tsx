@@ -24,7 +24,7 @@ import {
   markAlbumAssetsForTransfer,
   setAlbumTransferQueued,
 } from '../db/ledger_queries';
-import { scanAndSyncAlbumRules } from '../services/scanner';
+import { pruneDeletedDeviceAssets, scanAndSyncAlbumRules } from '../services/scanner';
 import { runFullSync } from '../services/sync_engine';
 import { AlbumSyncRuleRow, DeviceOS } from '../types/contracts';
 
@@ -48,6 +48,7 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({
   const [albums, setAlbums] = useState<AlbumSyncRuleRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRescanning, setIsRescanning] = useState(false);
+  const [isPruning, setIsPruning] = useState(false);
   const [isTransferring, setIsTransferring] = useState(false);
   const [transferStatus, setTransferStatus] = useState<string>('');
 
@@ -143,6 +144,25 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({
       Alert.alert('Rescan Failed', err.message || 'Could not scan albums');
     } finally {
       setIsRescanning(false);
+    }
+  };
+
+  const handleCleanMissingPhotos = async () => {
+    setIsPruning(true);
+    try {
+      const result = await pruneDeletedDeviceAssets();
+      if (result.purgedCount > 0 || result.archivedCount > 0) {
+        Alert.alert(
+          'Cleanup Complete 🎉',
+          `Successfully pruned ${result.purgedCount} deleted local photo(s) and preserved ${result.archivedCount} archived photo(s) on your SSD vault.`
+        );
+      } else {
+        Alert.alert('Library in Sync', 'No deleted or missing photos detected on device.');
+      }
+    } catch (err: any) {
+      Alert.alert('Cleanup Error', err?.message || 'Could not clean missing photos');
+    } finally {
+      setIsPruning(false);
     }
   };
 
@@ -266,6 +286,29 @@ export const AlbumsRuleScreen: React.FC<AlbumsRuleScreenProps> = ({
           <Text style={styles.trashChevron}>›</Text>
         </TouchableOpacity>
       )}
+
+      {/* Utility: Clean Missing Photos */}
+      <TouchableOpacity
+        style={styles.trashRow}
+        onPress={handleCleanMissingPhotos}
+        disabled={isPruning}
+        activeOpacity={0.7}
+      >
+        <View style={[styles.trashIconBox, { backgroundColor: 'rgba(81, 207, 102, 0.15)' }]}>
+          {isPruning ? (
+            <ActivityIndicator size="small" color="#51cf66" />
+          ) : (
+            <Text style={styles.trashIcon}>🧹</Text>
+          )}
+        </View>
+        <View style={styles.trashTextContainer}>
+          <Text style={styles.trashTitle}>Clean Missing Photos</Text>
+          <Text style={styles.trashSubtitle}>
+            Prune local records of photos deleted from device
+          </Text>
+        </View>
+        <Text style={styles.trashChevron}>›</Text>
+      </TouchableOpacity>
 
       {/* Albums List */}
       {isLoading ? (

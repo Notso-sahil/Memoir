@@ -6,6 +6,7 @@
  * NEVER modifies or downgrades SYNCED_BOTH or ARCHIVED_SERVER_ONLY assets.
  */
 
+import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import { getClientDatabase } from '../db/client_db';
 import {
@@ -295,97 +296,119 @@ export async function runIncrementalMediaScan(onProgress?: ScanProgressCallback)
  *   and sets local_uri = NULL to release local storage in strict adherence to Invariant #2.
  */
 export async function pruneDeletedDeviceAssets(): Promise<PruneResult> {
-  const perms = await getMediaPermissions();
-  if (!perms.granted) {
-    return { purgedCount: 0, archivedCount: 0 };
-  }
+  let purgedCount = 0;
+  let archivedCount = 0;
 
   try {
-    const deviceAssetIds = new Set<string>();
-    let hasNextPage = true;
-    let cursor: string | undefined = undefined;
-    const pageSize = 1000;
-
-    while (hasNextPage) {
-      const paged = await MediaLibrary.getAssetsAsync({
-        first: pageSize,
-        after: cursor,
-        mediaType: [MediaLibrary.MediaType.photo, MediaLibrary.MediaType.video],
-      });
-      for (const asset of paged.assets) {
-        deviceAssetIds.add(asset.id);
-      }
-      hasNextPage = paged.hasNextPage;
-      cursor = paged.endCursor;
-    }
-
     const db = await getClientDatabase();
     const candidateRows = await db.getAllAsync<{
       device_asset_id: string;
       server_asset_id: string | null;
       sync_state: string;
+      local_uri: string | null;
     }>(
-      `SELECT device_asset_id, server_asset_id, sync_state 
+      `SELECT device_asset_id, server_asset_id, sync_state, local_uri 
        FROM local_asset_ledger 
        WHERE local_uri IS NOT NULL 
          AND sync_state != 'ARCHIVED_SERVER_ONLY' 
          AND sync_state != 'SERVER_TRASHED';`
     );
 
-    const missingCandidates = candidateRows.filter(
-      (r) => !deviceAssetIds.has(r.device_asset_id)
-    );
-
-    if (missingCandidates.length === 0) {
+    if (candidateRows.length === 0) {
       return { purgedCount: 0, archivedCount: 0 };
     }
 
-    let purgedCount = 0;
-    let archivedCount = 0;
+    const perms = await getMediaPermissions();
 
-    for (const candidate of missingCandidates) {
-      let existsNatively = false;
+    // Check if MediaLibrary bulk scan is supported (iOS or standalone APK with permissions)
+    let canUseMediaLibrary = perms.granted;
+    const deviceAssetIds = new Set<string>();
+
+    if (canUseMediaLibrary) {
       try {
-        const info = await MediaLibrary.getAssetInfoAsync(candidate.device_asset_id);
-        if (info && info.id) {
-          existsNatively = true;
+        let hasNextPage = true;
+        let cursor: string | undefined = undefined;
+        const pageSize = 1000;
+
+        while (hasNextPage) {
+          const paged = await MediaLibrary.getAssetsAsync({
+            first: pageSize,
+            after: cursor,
+            mediaType: [MediaLibrary.MediaType.photo, MediaLibrary.MediaType.video],
+          });
+          for (const asset of paged.assets) {
+            deviceAssetIds.add(asset.id);
+          }
+          hasNextPage = paged.hasNextPage;
+          cursor = paged.endCursor;
         }
-      } catch {
-        existsNatively = false;
+      } catch (err: any) {
+        console.warn('MediaLibrary bulk asset probe failed, falling back to direct filesystem/content probe:', err?.message);
+        canUseMediaLibrary = false;
+      }
+    }
+
+    for (const candidate of candidateRows) {
+      let isPresentOnDevice = false;
+
+      // Path A: If MediaLibrary was usable and deviceAssetIds contains the ID
+      if (canUseMediaLibrary && deviceAssetIds.has(candidate.device_asset_id)) {
+        isPresentOnDevice = true;
+      } else if (candidate.local_uri) {
+        // Path B: Probe the URI directly via FileSystem.getInfoAsync (works for both file:// and content:// URIs)
+        try {
+          const info = await FileSystem.getInfoAsync(candidate.local_uri);
+          if (info.exists) {
+            isPresentOnDevice = true;
+          }
+        } catch {
+          isPresentOnDevice = false;
+        }
       }
 
-      if (existsNatively) {
-        continue;
+      // If still not found, double check with MediaLibrary.getAssetInfoAsync if supported
+      if (!isPresentOnDevice && canUseMediaLibrary && !candidate.device_asset_id.startsWith('picker_')) {
+        try {
+          const info = await MediaLibrary.getAssetInfoAsync(candidate.device_asset_id);
+          if (info && info.id) {
+            isPresentOnDevice = true;
+          }
+        } catch {
+          isPresentOnDevice = false;
+        }
       }
 
-      if (!candidate.server_asset_id) {
-        // Never synced to SSD: remove completely from client ledger
-        await db.withTransactionAsync(async () => {
+      // If the asset is confirmed deleted from device:
+      if (!isPresentOnDevice) {
+        if (!candidate.server_asset_id) {
+          // Never synced to SSD: remove completely from client ledger and chunk queue
+          await db.withTransactionAsync(async () => {
+            await db.runAsync(
+              'DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;',
+              [candidate.device_asset_id]
+            );
+            await db.runAsync(
+              'DELETE FROM local_asset_ledger WHERE device_asset_id = ?;',
+              [candidate.device_asset_id]
+            );
+          });
+          purgedCount++;
+        } else {
+          // Already backed up to SSD vault: Transition to ARCHIVED_SERVER_ONLY (Invariant #2)
           await db.runAsync(
-            'DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;',
-            [candidate.device_asset_id]
-          );
-          await db.runAsync(
-            'DELETE FROM local_asset_ledger WHERE device_asset_id = ?;',
-            [candidate.device_asset_id]
-          );
-        });
-        purgedCount++;
-      } else {
-        // Already backed up to SSD vault: Transition to ARCHIVED_SERVER_ONLY (Invariant #2)
-        await db.runAsync(
-          `UPDATE local_asset_ledger 
+            `UPDATE local_asset_ledger 
            SET sync_state = 'ARCHIVED_SERVER_ONLY', local_uri = NULL, updated_at = ? 
            WHERE device_asset_id = ?;`,
-          [Date.now(), candidate.device_asset_id]
-        );
-        archivedCount++;
+            [Date.now(), candidate.device_asset_id]
+          );
+          archivedCount++;
+        }
       }
     }
 
     return { purgedCount, archivedCount };
   } catch (err: any) {
     console.warn('pruneDeletedDeviceAssets error:', err?.message);
-    return { purgedCount: 0, archivedCount: 0 };
+    return { purgedCount, archivedCount };
   }
 }

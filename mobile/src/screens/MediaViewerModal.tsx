@@ -29,6 +29,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { getClientDatabase } from '../db/client_db';
 import { setManualOverride, updateAssetShareStatus } from '../db/ledger_queries';
 import { downloadSingleAssetToGallery } from '../services/media_downloader';
 import { shareAsset, unshareItem } from '../services/shared_album_api';
@@ -248,22 +249,87 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
     }
   };
 
-  // 5. Move SSD copy to .trash folder
-  const handleTrashOnSSD = () => {
-    if (!activeAsset.server_asset_id || !serverBaseUrl) {
-      Alert.alert('Unavailable', 'Asset is not stored on SSD');
+  // 5. Delete local photo or move SSD copy to .trash folder
+  const handleDeleteOrTrash = () => {
+    if (!activeAsset) return;
+
+    // Case 1: Photo is local only (picker cache or device local, not yet on SSD)
+    if (!activeAsset.server_asset_id) {
+      Alert.alert(
+        'Delete Photo',
+        'This photo has not been transferred to your SSD vault. Deleting will permanently remove it from Memoir.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: async () => {
+              setIsTrashing(true);
+              try {
+                if (activeAsset.local_uri) {
+                  try {
+                    await FileSystem.deleteAsync(activeAsset.local_uri, { idempotent: true });
+                  } catch {}
+                }
+                const db = await getClientDatabase();
+                await db.runAsync('DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;', [activeAsset.device_asset_id]);
+                await db.runAsync('DELETE FROM local_asset_ledger WHERE device_asset_id = ?;', [activeAsset.device_asset_id]);
+                Alert.alert('Deleted', 'Photo removed from Memoir.');
+                if (onAssetUpdated) onAssetUpdated();
+                onClose();
+              } catch (err: any) {
+                Alert.alert('Delete Failed', err?.message || 'Could not delete photo');
+              } finally {
+                setIsTrashing(false);
+              }
+            },
+          },
+        ]
+      );
       return;
     }
 
+    // Case 2: Photo is stored on SSD vault (honoring Invariant #2)
     Alert.alert(
-      'Move to SSD Trash',
-      'Move this memory to the external SSD .trash folder?\n\nIt will be retained for 30 days before permanent deletion.',
+      'Manage Memory',
+      'This photo is safely archived on your Memoir SSD vault. Choose an action:',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Move to Trash',
+          text: 'Free Up Device Space',
+          onPress: async () => {
+            setIsTrashing(true);
+            try {
+              if (activeAsset.local_uri) {
+                try {
+                  await FileSystem.deleteAsync(activeAsset.local_uri, { idempotent: true });
+                } catch {}
+              }
+              const db = await getClientDatabase();
+              await db.runAsync(
+                `UPDATE local_asset_ledger 
+                 SET sync_state = 'ARCHIVED_SERVER_ONLY', local_uri = NULL, updated_at = ? 
+                 WHERE device_asset_id = ?;`,
+                [Date.now(), activeAsset.device_asset_id]
+              );
+              Alert.alert('Device Space Freed 🎉', 'Photo removed from local device storage. Safely preserved on SSD vault.');
+              if (onAssetUpdated) onAssetUpdated();
+              onClose();
+            } catch (err: any) {
+              Alert.alert('Error', err?.message || 'Could not free device space');
+            } finally {
+              setIsTrashing(false);
+            }
+          },
+        },
+        {
+          text: 'Move to SSD Trash (30 Days)',
           style: 'destructive',
           onPress: async () => {
+            if (!serverBaseUrl) {
+              Alert.alert('Vault Offline', 'Connect to your Memoir home vault on Wi-Fi to trash SSD copies.');
+              return;
+            }
             setIsTrashing(true);
             try {
               const res = await fetch(
@@ -280,6 +346,18 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
                 const errData = await res.json().catch(() => ({}));
                 throw new Error(errData.detail?.message || `HTTP ${res.status}`);
               }
+              if (activeAsset.local_uri) {
+                try {
+                  await FileSystem.deleteAsync(activeAsset.local_uri, { idempotent: true });
+                } catch {}
+              }
+              const db = await getClientDatabase();
+              await db.runAsync(
+                `UPDATE local_asset_ledger 
+                 SET sync_state = 'SERVER_TRASHED', local_uri = NULL, updated_at = ? 
+                 WHERE device_asset_id = ?;`,
+                [Date.now(), activeAsset.device_asset_id]
+              );
               Alert.alert('Trashed', 'Memory safely moved to 30-day SSD .trash folder.');
               if (onAssetUpdated) onAssetUpdated();
               onClose();
@@ -438,21 +516,21 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
             <Text style={[styles.toolbarLabel, showMetadata && styles.toolbarLabelActive]}>Info</Text>
           </TouchableOpacity>
 
-          {/* 4. Trash Button */}
+          {/* 4. Trash / Delete Button */}
           <TouchableOpacity
             style={styles.toolbarItem}
-            onPress={handleTrashOnSSD}
-            disabled={isTrashing || !activeAsset.server_asset_id}
+            onPress={handleDeleteOrTrash}
+            disabled={isTrashing}
           >
             {isTrashing ? (
               <ActivityIndicator size="small" color="#ff6b6b" />
             ) : (
-              <Text style={[styles.toolbarIcon, !activeAsset.server_asset_id && styles.toolbarIconDisabled]}>
+              <Text style={styles.toolbarIcon}>
                 🗑️
               </Text>
             )}
-            <Text style={[styles.toolbarLabel, !activeAsset.server_asset_id && styles.toolbarLabelDisabled]}>
-              Trash
+            <Text style={styles.toolbarLabel}>
+              {activeAsset?.server_asset_id ? 'Trash' : 'Delete'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -574,26 +652,26 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
                 </View>
               </TouchableOpacity>
 
-              {/* Move to SSD Trash */}
-              {activeAsset.server_asset_id && (
-                <TouchableOpacity
-                  style={styles.modalOptionRow}
-                  onPress={() => {
-                    setIsOverflowOpen(false);
-                    handleTrashOnSSD();
-                  }}
-                >
-                  <Text style={styles.modalOptionIcon}>🗑️</Text>
-                  <View style={styles.modalOptionTextContainer}>
-                    <Text style={[styles.modalOptionTitle, styles.dangerText]}>
-                      Move to SSD Trash
-                    </Text>
-                    <Text style={styles.modalOptionSubtitle}>
-                      Move to .trash on SSD (30-day recovery)
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              )}
+              {/* Delete / Move to SSD Trash */}
+              <TouchableOpacity
+                style={styles.modalOptionRow}
+                onPress={() => {
+                  setIsOverflowOpen(false);
+                  handleDeleteOrTrash();
+                }}
+              >
+                <Text style={styles.modalOptionIcon}>🗑️</Text>
+                <View style={styles.modalOptionTextContainer}>
+                  <Text style={[styles.modalOptionTitle, styles.dangerText]}>
+                    {activeAsset?.server_asset_id ? 'Move to SSD Trash' : 'Delete Photo'}
+                  </Text>
+                  <Text style={styles.modalOptionSubtitle}>
+                    {activeAsset?.server_asset_id
+                      ? 'Move to .trash on SSD (30-day recovery)'
+                      : 'Remove permanently from Memoir'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
 
               {/* Cancel Button */}
               <TouchableOpacity

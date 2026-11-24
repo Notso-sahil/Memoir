@@ -1232,6 +1232,55 @@
   * **Verification Gate:** 100% of checks pass across mobile TypeScript, backend pytest, linter, and PowerShell scripts.
   * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.4 — recently deleted preview and thumbnail access fix"` + `git tag v2.6.4`
 
+---
+
+## Phase 27: Android Expo Go Resilient File Pruning, Multi-Select In-App Delete & Cache Cleanup (v2.6.5)
+
+- [x] **Step 27.1: Resilient Device Asset Pruning in `scanner.ts`**
+  * **Files:** `mobile/src/services/scanner.ts`
+  * **Action:**
+    1. Removed immediate return on `!perms.granted` so that pruning operates reliably even when Android MediaLibrary permissions are restricted by Google Play Store policies in Expo Go.
+    2. Implemented dual-path existence check: utilizes `MediaLibrary.getAssetsAsync` bulk scan when permissions are granted, and performs direct filesystem/content probe via `FileSystem.getInfoAsync(candidate.local_uri)` as a reliable fallback.
+    3. Confirmed deleted assets: completely purges local-only items from `upload_chunk_queue` and `local_asset_ledger`; transitions SSD-synced items to `ARCHIVED_SERVER_ONLY` and sets `local_uri = NULL` in strict accordance with Invariant #2.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-27.1): resilient device asset pruning fallback via direct file existence probe"`
+
+- [x] **Step 27.2: In-App Multi-Select Delete Action in `TimelineScreen.tsx`**
+  * **Files:** `mobile/src/screens/TimelineScreen.tsx`
+  * **Action:**
+    1. Added `🗑️ Delete` button to `styles.selectionBottomBar` and inside the `••• More Options` overflow sheet.
+    2. Implemented `handleDeleteSelected`:
+       - If items are local-only: prompts user and permanently removes them from Memoir and purges cache files via `FileSystem.deleteAsync`.
+       - If items are backed up on SSD: provides safe options to either "Free Up Device Space" (deletes local file, preserves SSD vault copy per Invariant #2) or "Move to SSD Trash (30 Days)" (invokes backend trash endpoint).
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-27.2): in-app multi-select delete action in photos timeline"`
+
+- [x] **Step 27.3: In-App Delete Support in `MediaViewerModal.tsx`**
+  * **Files:** `mobile/src/screens/MediaViewerModal.tsx`
+  * **Action:**
+    1. Removed `disabled={!activeAsset.server_asset_id}` restriction on the bottom toolbar Trash button and overflow sheet.
+    2. Implemented `handleDeleteOrTrash`: permits deleting local-only photos directly from full-screen view (deleting local cache file and ledger row), while offering "Free Up Device Space" and "Move to SSD Trash" for SSD-backed memories.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-27.3): in-app delete support in media viewer modal for local and ssd assets"`
+
+- [x] **Step 27.4: Manual "Clean Missing Photos" Action in `AlbumsRuleScreen.tsx`**
+  * **Files:** `mobile/src/screens/AlbumsRuleScreen.tsx`
+  * **Action:**
+    1. Added `handleCleanMissingPhotos` invoking `pruneDeletedDeviceAssets()` on demand.
+    2. Added `🧹 Clean Missing Photos` utility row under Recently Deleted in the Albums screen.
+  * **Verification Gate:** `cd mobile && npx tsc --noEmit` passes with 0 errors.
+  * **Git Checkpoint:** `git commit -m "feat(step-27.4): manual clean missing photos utility in albums screen"`
+
+- [x] **Step 27.5: 2-Pass Verification Protocol & v2.6.5 Release Checkpoint**
+  * **Files:** `TASK_CHECKLIST.md`
+  * **Action:**
+    1. Static AST & type verification: `cd mobile && npx tsc --noEmit` (0 errors), `backend\.venv\Scripts\ruff.exe check backend/` (0 errors), PowerShell AST check on all 9 `scripts/*.ps1` files (all OK).
+    2. Functional verification: `backend\.venv\Scripts\python.exe -m pytest backend/tests/ -v` (16/16 passed).
+    3. Update `TASK_CHECKLIST.md`.
+    4. Atomic Git commit tagged `v2.6.5` and `step-27.4` and pushed to `ssd-backup main --tags`.
+  * **Verification Gate:** 100% of checks pass across mobile TypeScript, backend pytest, linter, and PowerShell scripts.
+  * **Git Checkpoint:** `git commit -m "chore(release): memoir v2.6.5 — android expo go resilient file pruning and in-app delete action"` + `git tag v2.6.5`
+
 
 
 

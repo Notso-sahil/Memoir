@@ -27,9 +27,11 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
 import { AssetGridTile } from '../components/AssetGridTile';
 import { DragSelectGrid, computeTimelineBounds } from '../components/DragSelectGrid';
 import { UpdateBanner } from '../components/UpdateBanner';
+import { getClientDatabase } from '../db/client_db';
 import {
   deduplicateLocalLedger,
   getTimelineAssets,
@@ -452,6 +454,154 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
     await loadAssets();
   };
 
+  // Delete / Remove Selected Photos
+  const handleDeleteSelected = () => {
+    if (selectedIds.size === 0) return;
+    const targets = assets.filter((a) => selectedIds.has(a.device_asset_id));
+    if (targets.length === 0) return;
+
+    const count = targets.length;
+    const backedUpTargets = targets.filter((a) => !!a.server_asset_id);
+    const localOnlyTargets = targets.filter((a) => !a.server_asset_id);
+
+    // Case 1: All selected items are local-only (not yet backed up to SSD)
+    if (backedUpTargets.length === 0) {
+      Alert.alert(
+        `Delete ${count} Photo${count > 1 ? 's' : ''}?`,
+        'These photos have not been transferred to your SSD vault. Deleting will permanently remove them from Memoir.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                const db = await getClientDatabase();
+                for (const item of localOnlyTargets) {
+                  if (item.local_uri) {
+                    try {
+                      await FileSystem.deleteAsync(item.local_uri, { idempotent: true });
+                    } catch {}
+                  }
+                  await db.runAsync('DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;', [item.device_asset_id]);
+                  await db.runAsync('DELETE FROM local_asset_ledger WHERE device_asset_id = ?;', [item.device_asset_id]);
+                }
+                setSelectedIds(new Set());
+                setIsExplicitSelectionMode(false);
+                await loadAssets();
+                Alert.alert('Deleted', `Removed ${count} photo${count > 1 ? 's' : ''} from Memoir.`);
+              } catch (err: any) {
+                Alert.alert('Error', err?.message || 'Could not delete photos');
+              }
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    // Case 2: Some or all selected items are backed up to SSD vault (Invariant #2 safe!)
+    Alert.alert(
+      `Manage ${count} Selected Photo${count > 1 ? 's' : ''}`,
+      `${backedUpTargets.length} photo${backedUpTargets.length > 1 ? 's are' : ' is'} safely stored on your Memoir SSD vault.\n\nChoose an action:`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Free Up Device Space',
+          onPress: async () => {
+            try {
+              const db = await getClientDatabase();
+              let freedCount = 0;
+              for (const item of targets) {
+                if (item.server_asset_id) {
+                  if (item.local_uri) {
+                    try {
+                      await FileSystem.deleteAsync(item.local_uri, { idempotent: true });
+                    } catch {}
+                  }
+                  await db.runAsync(
+                    `UPDATE local_asset_ledger 
+                     SET sync_state = 'ARCHIVED_SERVER_ONLY', local_uri = NULL, updated_at = ? 
+                     WHERE device_asset_id = ?;`,
+                    [Date.now(), item.device_asset_id]
+                  );
+                  freedCount++;
+                } else {
+                  if (item.local_uri) {
+                    try {
+                      await FileSystem.deleteAsync(item.local_uri, { idempotent: true });
+                    } catch {}
+                  }
+                  await db.runAsync('DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;', [item.device_asset_id]);
+                  await db.runAsync('DELETE FROM local_asset_ledger WHERE device_asset_id = ?;', [item.device_asset_id]);
+                }
+              }
+              setSelectedIds(new Set());
+              setIsExplicitSelectionMode(false);
+              await loadAssets();
+              Alert.alert('Device Space Freed 🎉', `Freed local storage for ${freedCount} photo(s). Safely preserved on SSD vault.`);
+            } catch (err: any) {
+              Alert.alert('Error', err?.message || 'Failed to free up device space');
+            }
+          },
+        },
+        {
+          text: 'Move to SSD Trash (30 Days)',
+          style: 'destructive',
+          onPress: async () => {
+            if (!serverBaseUrl || !token) {
+              Alert.alert('Vault Offline', 'Connect to your Memoir home vault on Wi-Fi to trash SSD copies.');
+              return;
+            }
+            try {
+              const db = await getClientDatabase();
+              let trashedCount = 0;
+              for (const item of targets) {
+                if (item.server_asset_id) {
+                  try {
+                    await fetch(
+                      `${serverBaseUrl}/api/v1/media/${item.server_asset_id}/trash?confirm_permanent_intent=true`,
+                      {
+                        method: 'POST',
+                        headers: {
+                          Authorization: `Bearer ${token}`,
+                          'Content-Type': 'application/json',
+                        },
+                      }
+                    );
+                    await db.runAsync(
+                      `UPDATE local_asset_ledger 
+                       SET sync_state = 'SERVER_TRASHED', local_uri = NULL, updated_at = ? 
+                       WHERE device_asset_id = ?;`,
+                      [Date.now(), item.device_asset_id]
+                    );
+                    trashedCount++;
+                  } catch (err) {
+                    console.warn('Failed to trash asset on SSD:', item.server_asset_id, err);
+                  }
+                } else {
+                  if (item.local_uri) {
+                    try {
+                      await FileSystem.deleteAsync(item.local_uri, { idempotent: true });
+                    } catch {}
+                  }
+                  await db.runAsync('DELETE FROM upload_chunk_queue WHERE device_asset_id = ?;', [item.device_asset_id]);
+                  await db.runAsync('DELETE FROM local_asset_ledger WHERE device_asset_id = ?;', [item.device_asset_id]);
+                }
+              }
+              setSelectedIds(new Set());
+              setIsExplicitSelectionMode(false);
+              await loadAssets();
+              Alert.alert('Moved to SSD Trash 🗑️', `Moved ${trashedCount} photo(s) to 30-day recovery folder on SSD.`);
+            } catch (err: any) {
+              Alert.alert('Error', err?.message || 'Failed to move to trash');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   // Render item for FlashList
   const renderItem = ({ item }: { item: TimelineListItem }) => {
     if (item.type === 'header') {
@@ -617,6 +767,23 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               </View>
             </TouchableOpacity>
 
+            {/* Delete / Remove Selected */}
+            <TouchableOpacity
+              style={styles.modalOptionRow}
+              onPress={() => {
+                setIsOverflowMenuOpen(false);
+                handleDeleteSelected();
+              }}
+            >
+              <Text style={styles.modalOptionIcon}>🗑️</Text>
+              <View style={styles.modalOptionTextContainer}>
+                <Text style={[styles.modalOptionTitle, { color: '#ff8787' }]}>Delete / Remove</Text>
+                <Text style={styles.modalOptionSubtitle}>
+                  Free device storage or move to SSD trash
+                </Text>
+              </View>
+            </TouchableOpacity>
+
             {/* Cancel Button */}
             <TouchableOpacity
               style={styles.modalCancelButton}
@@ -765,7 +932,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             ) : (
               <Text style={styles.bottomActionIcon}>⬆️</Text>
             )}
-            <Text style={styles.bottomActionLabel}>Transfer to SSD</Text>
+            <Text style={styles.bottomActionLabel}>Transfer</Text>
           </TouchableOpacity>
 
           {/* Save / Download to Photos */}
@@ -779,7 +946,16 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             ) : (
               <Text style={styles.bottomActionIcon}>⬇️</Text>
             )}
-            <Text style={styles.bottomActionLabel}>Save to Device</Text>
+            <Text style={styles.bottomActionLabel}>Save</Text>
+          </TouchableOpacity>
+
+          {/* Delete / Remove */}
+          <TouchableOpacity
+            style={styles.bottomActionBtn}
+            onPress={handleDeleteSelected}
+          >
+            <Text style={[styles.bottomActionIcon, { color: '#ff6b6b' }]}>🗑️</Text>
+            <Text style={[styles.bottomActionLabel, { color: '#ff8787' }]}>Delete</Text>
           </TouchableOpacity>
 
           {/* More Options (...) */}
