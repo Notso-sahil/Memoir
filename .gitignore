@@ -33,8 +33,17 @@ mobile/android/local.properties
 *.pem
 *.key
 .env
+.env.*
+!.env.example
 .env.local
 
 # OS temporary files
 .DS_Store
 Thumbs.db
+
+# Internal agent & planning docs (local only)
+.agents/
+AGENTS.md
+GIT_SETUP_AND_KICKOFF_PROMPT.md
+TASK_CHECKLIST.md
+blueprint.md

@@ -1,7 +1,7 @@
 # Memoir 💎
 ### Air-Gapped Multi-Network Family Photo & Video Vault
 
-[![Version](https://img.shields.io/badge/version-2.1.0-blue.svg)](file:///c:/Users/elite/Desktop/Memoir/TASK_CHECKLIST.md)
+[![Version](https://img.shields.io/badge/version-2.6.5-blue.svg)](./API_AND_SCHEMA_CONTRACTS.md)
 [![Platform](https://img.shields.io/badge/host-Windows%2011%20Native-0078D6.svg)](#)
 [![Client](https://img.shields.io/badge/client-React%20Native%20%7C%20Expo%2058-000020.svg)](#)
 [![Backend](https://img.shields.io/badge/backend-FastAPI%20%7C%20Python%203.12+-009688.svg)](#)
@@ -318,9 +318,12 @@ Memoir treats family privacy with bank-grade security:
 
 ## 7. Core Features & User Guide
 
-### Unified 60fps Timeline & ThumbHash
-* **Smooth Scrolling:** Uses `@shopify/flash-list` rendering 3-column media grids grouped by date.
+### Unified 60fps Timeline, Multi-Select & Deduplication
+* **Responsive Grid:** Uses `@shopify/flash-list` with dynamic column sizing (3 columns on phones up to 6 columns on iPads/tablets) grouped by date.
+* **Drag-to-Select & Multi-Select Toolbar:** Long-press or tap **Select** to drag-select ranges and batch **Transfer to SSD**, **Save to Device**, or **Delete / Free Up Space**.
 * **Zero Gray Boxes:** Displays instant 28-byte **ThumbHash** blur placeholders while full 400px WebP thumbnails load from cache.
+* **End-to-End SHA-256 Deduplication:** Prevents duplicate uploads and duplicate SSD storage across pick-time ingestion, local SQLite ledger, and server `upload/init` (`409 Conflict` handling).
+* **Resilient Pruning & Recently Deleted:** Automatically prunes deleted device assets (with direct filesystem fallback for Android Expo Go) and provides a **30-day Recently Deleted** recovery vault with instant ThumbHash + thumbnail previews.
 * **Indicators:** Visual badges display the status of each photo:
   - `✓` (Green): **SYNCED_BOTH** (Verified on SSD and present on device).
   - `SSD` (Cyan): **ARCHIVED_SERVER_ONLY** (Safely stored on SSD; freed from phone).
