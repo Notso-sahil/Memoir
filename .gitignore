@@ -47,3 +47,7 @@ AGENTS.md
 GIT_SETUP_AND_KICKOFF_PROMPT.md
 TASK_CHECKLIST.md
 blueprint.md
+
+# Local-only backend files with default dev credentials
+backend/app/main.py
+backend/app/config.py
